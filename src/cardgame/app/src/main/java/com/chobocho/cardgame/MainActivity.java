@@ -14,6 +14,9 @@ import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -26,6 +29,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         setContentView(R.layout.activity_main);
+        keepGameInsideVisibleArea();
         initWebView();
 		
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -49,6 +53,19 @@ public class MainActivity extends AppCompatActivity {
                     View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY;
             getWindow().getDecorView().setSystemUiVisibility(flags);
         }
+    }
+
+    /**
+     * 카메라 구멍과 키보드가 게임 화면을 가리지 않도록 그만큼 WebView 영역을 줄인다.
+     * 전체 화면(edge-to-edge)에서는 시스템이 창 크기를 줄여 주지 않으므로 직접 처리해야 한다.
+     */
+    private void keepGameInsideVisibleArea() {
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root), (view, windowInsets) -> {
+            Insets insets = windowInsets.getInsets(
+                    WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
+            view.setPadding(insets.left, insets.top, insets.right, insets.bottom);
+            return WindowInsetsCompat.CONSUMED;
+        });
     }
 
     private void initWebView() {

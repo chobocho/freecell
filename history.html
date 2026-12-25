@@ -238,5 +238,46 @@
      Chrome의 느린 창(초당 약 1프레임)에서 포기 이펙트가 약 4.5초 만에 끝나는 것을 확인했습니다. 승리 이펙트는 브라우저에서 확인하지 않았습니다.</p>
 </div>
 
+<div class="entry">
+  <h2>안드로이드 앱 새 버전 빌드 (0.1216.ZL12.18, 버전 코드 16)</h2>
+  <p class="date">2026-12-25</p>
+  <ul>
+    <li>Google Play의 "Android 16(API 36) 이상 타겟팅" 요구 사항 확인: 앱은 이미 targetSdk 37이라 설정을 바꾸지 않았습니다.
+        API 38(Android 18)은 아직 베타라서 적용하지 않았습니다.</li>
+    <li><code>gradlew :app:bundleRelease</code>로 AAB를 만들었습니다. <code>app/versioninfo.properties</code>의 버전 코드가 15에서 16으로 올랐습니다.</li>
+  </ul>
+  <p>검증: BUILD SUCCESSFUL, AAB 매니페스트에서 versionCode 16 / minSdk 26 / targetSdk 37 확인.
+     AAB는 서명되지 않았고, 기기에서 실행해 보지 않았습니다.
+     앱에 들어 있는 <code>assets/index.html</code>은 7월 22일 버전이며 11월의 웹게임 수정은 포함되지 않았습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>안드로이드 앱에 최신 웹게임 반영 (0.1216.ZL13.19, 버전 코드 17)</h2>
+  <p class="date">2026-12-26</p>
+  <ul>
+    <li><code>app/src/main/assets/index.html</code>을 <code>src/webgame/release/index.html</code>(11월 24일 빌드)로 교체했습니다.
+        난이도 선택, 포기 버튼, 한글 자판 단축키와 11월의 버그 수정이 앱에 들어갔습니다.</li>
+    <li><code>gradlew :app:bundleRelease</code>로 AAB를 다시 만들었습니다. 서명은 하지 않았습니다.</li>
+  </ul>
+  <p>검증: <code>node --test</code> 239/239 통과, AAB의 versionCode 17 / targetSdk 37과 게임 파일 일치 확인.
+     Galaxy S25 Ultra(Android 17)에 앱 ID만 다른 테스트용 릴리스 빌드(<code>com.chobocho.cardgame.claudetest</code>)를 설치해
+     새 게임, 카드 드래그, 자동 저장, 재실행 후 이어하기를 확인했습니다. 버전 15에서 업데이트할 때 저장이 이어지는지는 확인하지 못했습니다.</p>
+  <p>알려진 문제: 새 게임 창을 열면 숫자 키보드가 난이도·시작·취소 버튼을 가립니다(키보드를 내리면 보임). 상단 버튼이 한 줄로 표시될 때(이어하기 직후 등) 되돌리기 버튼이 카메라 구멍과 일부 겹칩니다.
+     JAVA_HOME이 Java 25이면 Gradle 8.13이 새로 컴파일해야 하는 스크립트에서 실패합니다(JDK 21로는 성공).</p>
+</div>
+
+<div class="entry">
+  <h2>안드로이드 앱: 카메라 구멍·키보드 가림 수정 (0.1216.ZL14.21, 버전 코드 18)</h2>
+  <p class="date">2026-12-26</p>
+  <ul>
+    <li><code>MainActivity.java</code>: 카메라 구멍과 키보드 높이만큼 WebView 영역을 줄입니다.
+        새 게임 창의 난이도·시작·취소 버튼이 키보드에 가려지고, 되돌리기 버튼이 카메라 구멍과 겹치던 문제를 고쳤습니다.</li>
+    <li><code>activity_main.xml</code>, <code>colors.xml</code>: 카메라 구멍 옆 여백을 게임 상단 바와 같은 색으로 채웁니다.</li>
+    <li>웹게임 소스는 바꾸지 않았습니다. <code>gradlew :app:bundleRelease</code>로 AAB를 만들었고 서명은 하지 않았습니다.</li>
+  </ul>
+  <p>검증: Galaxy S25 Ultra(Android 17)의 테스트용 앱에서 시작 화면, 키보드가 뜬 새 게임 창, 난이도 선택 후 게임 시작 화면 확인.
+     AAB의 versionCode 18 / targetSdk 37 확인. 다른 기기와 이전 Android 버전에서는 확인하지 않았습니다.</p>
+</div>
+
 </body>
 </html>

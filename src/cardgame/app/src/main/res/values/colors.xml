@@ -3,4 +3,6 @@
     <color name="colorPrimary">#6200EE</color>
     <color name="colorPrimaryDark">#3700B3</color>
     <color name="colorAccent">#03DAC5</color>
+    <!-- 웹게임 상단 바와 같은 색 (카메라 구멍 옆 여백용) -->
+    <color name="gameHeader">#123D15</color>
 </resources>
