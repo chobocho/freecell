@@ -1,185 +1,118 @@
 /**
- * SoundManager - Web Audio API 기반 사운드 효과
+ * sound.ts - 효과음과 배경 음악 (Web Audio). 소리는 gamemaker 의 원카드판·화투판 묶음에서 온다.
  *
- * 외부 인터넷 라이브러리 없이 Web Audio API만 사용.
- * 사운드 파일이 없을 경우 프로그래매틱으로 생성한 비프음 사용.
+ * 브라우저는 사용자가 누르기 전에는 소리를 내지 못하므로 init() 은 누름 안에서 부른다.
  */
+import { assetBytes } from './assets.js';
+const FILES = {
+    place1: 'onecard_play_1', place2: 'onecard_play_2',
+    back: 'onecard_draw', shuffle: 'onecard_shuffle', deal: 'onecard_deal',
+    error: 'onecard_error', click: 'onecard_click',
+    slap: 'hwatu_slap_1', slap2: 'hwatu_slap_2', slam: 'hwatu_slap_3',
+    finish: 'onecard_finish', win: 'onecard_win', lose: 'onecard_lose',
+};
+const MUSIC = 'onecard_music_table';
+/**
+ * 음악에서 되풀이할 구간(초). 파일은 [곡의 끝 0.3초][곡][곡의 처음 0.3초] 이다(tools/sync-assets.sh).
+ * 이렇게 이은 소리는 한 바퀴 길이마다 같으므로, 길이만 꼭 맞으면 어디서 시작해도 이어진다. MP3 의 앞에 붙는
+ * 침묵은 브라우저마다 다르지만(대개 0.1초 아래) start 를 0.15초로 두어 그 안에 들지 않는다.
+ */
+export const MUSIC_LOOP = { start: 0.15, length: 264599 / 22050 };
+const MUSIC_VOLUME = 0.32;
 export class SoundManager {
     constructor() {
         this.ctx = null;
+        this.sfxBus = null;
+        this.musicBus = null;
         this.buffers = new Map();
-        this._muted = false;
-        this._initialized = false;
-        /** 진행 중인 초기화 (연달아 호출돼도 AudioContext 를 하나만 만들기 위함) */
-        this._initPromise = null;
+        this.musicSrc = null;
+        this.wantMusic = false;
+        this.sfx = true;
     }
-    /** 첫 사용자 제스처 후 초기화 (자동재생 정책 대응) */
+    /** 소리를 켠다. 여러 번 불러도 되고, 멈춰 있으면(iOS) 다시 돌린다. */
     init() {
-        if (this._initialized)
-            return Promise.resolve();
-        if (!this._initPromise) {
-            this._initPromise = this._doInit().finally(() => { this._initPromise = null; });
-        }
-        return this._initPromise;
-    }
-    async _doInit() {
-        try {
-            const ctx = new AudioContext();
-            // iOS Safari 등은 사용자 제스처 안에서 만들어도 suspended 로 시작할 수 있다.
-            // init 은 클릭/키 입력 처리 중에 불리므로, 제스처가 유효한 지금 재개를 요청한다.
-            // (재개가 끝나기를 기다리지는 않음 — 끝나지 않는 환경에서 초기화가 멈추는 것 방지)
-            if (ctx.state === 'suspended') {
-                ctx.resume().catch(() => { });
-            }
-            this.ctx = ctx;
-            await this._generateSounds();
-            this._initialized = true;
-        }
-        catch (e) {
-            this.ctx = null;
-            console.warn('Web Audio API 초기화 실패:', e);
-        }
-    }
-    get muted() { return this._muted; }
-    toggleMute() {
-        this._muted = !this._muted;
-    }
-    play(name) {
-        if (this._muted || !this.ctx || !this._initialized)
+        if (this.ctx) {
+            this.wake();
             return;
-        // 모바일 Safari 등에서 백그라운드 복귀 후 컨텍스트가 suspended면 소리가 안 남 → 재개
-        if (this.ctx.state === 'suspended') {
+        }
+        try {
+            this.ctx = new AudioContext();
+        }
+        catch {
+            return;
+        }
+        this.wake(); // iOS 는 멈춘 채로 태어난다
+        this.sfxBus = this.ctx.createGain();
+        this.musicBus = this.ctx.createGain();
+        this.musicBus.gain.value = MUSIC_VOLUME;
+        this.sfxBus.connect(this.ctx.destination);
+        this.musicBus.connect(this.ctx.destination);
+        for (const file of new Set(Object.values(FILES)))
+            void this.load(file);
+        if (this.wantMusic)
+            void this.startMusic();
+    }
+    /** 멈춰 있으면 돌린다. 아직 누르지 않아 거절되어도 다음 소리에서 다시 해 본다. */
+    wake() {
+        if (this.ctx && this.ctx.state !== 'running')
             this.ctx.resume().catch(() => { });
-        }
-        const buffer = this.buffers.get(name);
-        if (!buffer)
-            return;
+    }
+    async load(file) {
+        const have = this.buffers.get(file);
+        if (have || !this.ctx)
+            return have ?? null;
         try {
-            const source = this.ctx.createBufferSource();
-            source.buffer = buffer;
-            const gain = this.ctx.createGain();
-            gain.gain.value = 0.4;
-            source.connect(gain);
-            gain.connect(this.ctx.destination);
-            source.start();
+            const buf = await this.ctx.decodeAudioData(await assetBytes(`asset/snd/${file}.${file === MUSIC ? 'mp3' : 'wav'}`));
+            this.buffers.set(file, buf);
+            return buf;
         }
-        catch (e) {
-            // 무시
+        catch {
+            return null;
+        } // 소리가 없어도 게임은 된다
+    }
+    play(name, rate = 1, gain = 1) {
+        const buf = this.buffers.get(FILES[name]);
+        if (!this.sfx || !this.ctx || !this.sfxBus || !buf)
+            return;
+        this.wake();
+        const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
+        src.buffer = buf;
+        src.playbackRate.value = rate;
+        g.gain.value = gain;
+        src.connect(g).connect(this.sfxBus);
+        src.start();
+    }
+    setMusic(on) {
+        this.wantMusic = on;
+        if (on)
+            void this.startMusic();
+        else {
+            this.musicSrc?.stop();
+            this.musicSrc = null;
         }
     }
-    // ── 프로그래매틱 사운드 생성 ─────────────────────────────────────────────
-    // 외부 파일 없이 Web Audio API로 직접 음향 합성
-    async _generateSounds() {
+    async startMusic() {
+        const buf = await this.load(MUSIC);
+        // 읽는 동안 껐거나 이미 켜졌으면 그만둔다.
+        if (!buf || !this.ctx || !this.musicBus || !this.wantMusic || this.musicSrc)
+            return;
+        const src = this.ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        src.loopStart = MUSIC_LOOP.start;
+        src.loopEnd = MUSIC_LOOP.start + MUSIC_LOOP.length;
+        src.connect(this.musicBus);
+        src.start(0, MUSIC_LOOP.start);
+        this.musicSrc = src;
+    }
+    /** 화면이 가려지면 멈추고, 돌아오면 잇는다. */
+    setVisible(on) {
         if (!this.ctx)
             return;
-        this.buffers.set('card_place', this._makeCardPlace());
-        this.buffers.set('card_flip', this._makeCardFlip());
-        this.buffers.set('win', this._makeWin());
-        this.buffers.set('lose', this._makeLose());
-        this.buffers.set('invalid', this._makeInvalid());
-    }
-    /** 카드 놓기: 짧고 둔탁한 소리 */
-    _makeCardPlace() {
-        const ctx = this.ctx;
-        const sampleRate = ctx.sampleRate;
-        const duration = 0.08;
-        const buf = ctx.createBuffer(1, Math.floor(sampleRate * duration), sampleRate);
-        const data = buf.getChannelData(0);
-        for (let i = 0; i < data.length; i++) {
-            const t = i / sampleRate;
-            const decay = Math.exp(-t * 40);
-            // 노이즈 + 저음 펄스
-            data[i] = (Math.random() * 2 - 1) * 0.3 * decay
-                + Math.sin(2 * Math.PI * 200 * t) * 0.4 * decay;
-        }
-        return buf;
-    }
-    /** 카드 뒤집기: 부드러운 슬라이드 소리 */
-    _makeCardFlip() {
-        const ctx = this.ctx;
-        const sampleRate = ctx.sampleRate;
-        const duration = 0.06;
-        const buf = ctx.createBuffer(1, Math.floor(sampleRate * duration), sampleRate);
-        const data = buf.getChannelData(0);
-        for (let i = 0; i < data.length; i++) {
-            const t = i / sampleRate;
-            const decay = Math.exp(-t * 60);
-            const freq = 800 + t * 2000; // 주파수 상승
-            data[i] = Math.sin(2 * Math.PI * freq * t) * 0.2 * decay
-                + (Math.random() * 2 - 1) * 0.1 * decay;
-        }
-        return buf;
-    }
-    /** 승리: 상승하는 팡파레 */
-    _makeWin() {
-        const ctx = this.ctx;
-        const sampleRate = ctx.sampleRate;
-        const duration = 1.2;
-        const buf = ctx.createBuffer(1, Math.floor(sampleRate * duration), sampleRate);
-        const data = buf.getChannelData(0);
-        // 도-미-솔-도 (C4-E4-G4-C5)
-        const notes = [
-            { freq: 261.6, start: 0.0, end: 0.25 },
-            { freq: 329.6, start: 0.2, end: 0.45 },
-            { freq: 392.0, start: 0.4, end: 0.65 },
-            { freq: 523.3, start: 0.6, end: 1.2 },
-        ];
-        for (let i = 0; i < data.length; i++) {
-            const t = i / sampleRate;
-            let sample = 0;
-            for (const note of notes) {
-                if (t >= note.start && t < note.end) {
-                    const localT = t - note.start;
-                    // const noteLen = note.end - note.start;
-                    const env = Math.min(localT * 20, 1) * Math.exp(-localT * 3);
-                    sample += Math.sin(2 * Math.PI * note.freq * t) * env * 0.3;
-                    // 하모닉
-                    sample += Math.sin(2 * Math.PI * note.freq * 2 * t) * env * 0.1;
-                }
-            }
-            data[i] = sample;
-        }
-        return buf;
-    }
-    /** 패배: 하강하는 음 */
-    _makeLose() {
-        const ctx = this.ctx;
-        const sampleRate = ctx.sampleRate;
-        const duration = 0.8;
-        const buf = ctx.createBuffer(1, Math.floor(sampleRate * duration), sampleRate);
-        const data = buf.getChannelData(0);
-        const notes = [
-            { freq: 392.0, start: 0.0, end: 0.3 },
-            { freq: 329.6, start: 0.2, end: 0.5 },
-            { freq: 261.6, start: 0.4, end: 0.8 },
-        ];
-        for (let i = 0; i < data.length; i++) {
-            const t = i / sampleRate;
-            let sample = 0;
-            for (const note of notes) {
-                if (t >= note.start && t < note.end) {
-                    const localT = t - note.start;
-                    const env = Math.min(localT * 15, 1) * Math.exp(-localT * 4);
-                    sample += Math.sin(2 * Math.PI * note.freq * t) * env * 0.25;
-                }
-            }
-            data[i] = sample;
-        }
-        return buf;
-    }
-    /** 이동 불가: 짧은 경고음 */
-    _makeInvalid() {
-        const ctx = this.ctx;
-        const sampleRate = ctx.sampleRate;
-        const duration = 0.1;
-        const buf = ctx.createBuffer(1, Math.floor(sampleRate * duration), sampleRate);
-        const data = buf.getChannelData(0);
-        for (let i = 0; i < data.length; i++) {
-            const t = i / sampleRate;
-            const decay = Math.exp(-t * 30);
-            data[i] = Math.sin(2 * Math.PI * 120 * t) * 0.3 * decay;
-        }
-        return buf;
+        if (on)
+            this.wake();
+        else
+            this.ctx.suspend().catch(() => { });
     }
 }
 //# sourceMappingURL=sound.js.map

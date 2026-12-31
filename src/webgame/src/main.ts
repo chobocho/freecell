@@ -1,915 +1,663 @@
 import { FreecellGame } from './freecell.js';
-import { Renderer } from './renderer.js';
+import { Renderer, type DragState } from './renderer.js';
 import { InputHandler } from './input.js';
 import { SoundManager } from './sound.js';
+import { guardBack, leavePage } from './leave.js';
 import { GameStorage, formatSavedAt } from './storage.js';
-import { DeckIndex } from './deck.js';
+import { DeckIndex, TableauDeck } from './deck.js';
+import { CardNumber } from './card.js';
 import { nextGameNumber, randomLfsrState } from './lfsr.js';
+import { UNSOLVABLE_GAMES } from './gamenumber.js';
+import { assetUrl, loadImage } from './assets.js';
+import { buzzMs, type Strength } from './feel.js';
+import type { Flight, LaunchOptions, Spots } from './flights.js';
+import { loadSettings, saveSettings, type Settings } from './settings.js';
+import { backgroundOf, bgImage, frontOf } from './theme.js';
+import { Ui, cardPic, type NumberField } from './ui.js';
 import {
-  Difficulty, DIFFICULTIES, DIFFICULTY_LABEL,
-  isDifficulty, difficultyOf, nextGameNumberOfDifficulty,
+  type Difficulty, DIFFICULTIES, DIFFICULTY_LABEL, isDifficulty, difficultyOf, nextGameNumberOfDifficulty,
 } from './difficulty.js';
 import { req } from './dom.js';
 
 /** 새 게임 번호를 고르는 방식: 난이도 무관(random) 또는 하/중/상 */
 type LevelChoice = Difficulty | 'random';
-
 const LEVEL_CHOICES: readonly LevelChoice[] = ['random', ...DIFFICULTIES];
-const LEVEL_PREF_KEY = 'freecell-difficulty';
+const isLevel = (v: unknown): v is LevelChoice => v === 'random' || isDifficulty(v);
+const LEVEL_KEY = 'freecell-difficulty';
 
-// ─── 게임 컨트롤러 ────────────────────────────────────────────────────────
+/** 자동 올리기에서 한 장이 뜨고 다음 장이 뜰 때까지 */
+const AUTO_STEP_MS = 120;
+/** 이겼을 때의 도장이 보이는 시간. 카드는 그 절반쯤에 쏟아진다. */
+const WIN_STAMP_MS = 2000;
+/** 끝의 연출을 기다리는 상한. 가려진 창처럼 화면이 갱신되지 않으면 연출은 영영 끝나지 않는다. */
+const WIN_CAP_MS = 14000;
+const FAIL_CAP_MS = 8000;
+
+// ─── GameController ────────────────────────────────────────────────────────
 
 class GameController {
-  /** MS FreeCell 1~32000 중 유일하게 풀 수 없는 게임 번호 */
-  private static readonly UNSOLVABLE_GAMES: number[] = [11982];
+  private game     = new FreecellGame();
+  private sound    = new SoundManager();
+  private storage  = new GameStorage();
+  private settings: Settings = loadSettings();
+  private ui       = new Ui(() => { this.sound.init(); this.sound.play('click'); });
+  private canvas   = req<HTMLCanvasElement>('game-canvas');
+  private renderer = new Renderer(this.canvas);
+  private input: InputHandler;
 
-  /** 번호를 비워둔 새 게임이 어느 난이도에서 번호를 고를지 (localStorage 에 기억) */
-  private _levelChoice: LevelChoice = 'random';
+  /** 번호를 비워 둔 새 게임이 어느 난이도에서 번호를 고를지 (localStorage 에 기억) */
+  private level: LevelChoice = 'random';
+  /** 선택 방식별 LFSR 상태 (없으면 첫 사용 때 무작위 위치에서 시작) */
+  private lfsrState: Partial<Record<LevelChoice, number>> = {};
+  /** 시작 화면의 게임 번호 칸 */
+  private startNumber!: NumberField;
 
-  /** 선택 방식별 LFSR 상태 (없음 = 저장값 없음 → 첫 사용 시 랜덤 위치에서 시작) */
-  private _lfsrStates: Partial<Record<LevelChoice, number>> = {};
-
-  /** 자동 완료 진행 중 여부 (입력/재진입 차단용) */
-  private _autoCompleting = false;
-  private _autoCompleteTimer = 0;
-
-  private game:    FreecellGame;
-  private renderer: Renderer;
-  private input:   InputHandler;
-  private sound:   SoundManager;
-  private storage: GameStorage;
-
-  private canvas!:       HTMLCanvasElement;
   private startTime:     number = 0;
   private elapsed:       number = 0;
   private timerInterval: number = 0;
+  private _saveTimer:    number = 0;
+  private _frame:        number = 0;
 
-  // UI 요소
-  private elMoves!:        HTMLElement;
-  private elTimer!:        HTMLElement;
-  private elUndoBtn!:      HTMLButtonElement;
-  private elPauseBtn!:     HTMLButtonElement;
-  private startOverlay!:   HTMLElement;
-  private pauseOverlay!:   HTMLElement;
-  private winOverlay!:     HTMLElement;
-  private helpOverlay!:    HTMLElement;
-  private confirmOverlay!: HTMLElement;
-  private elWinMoves!:     HTMLElement;
-  private elWinTime!:      HTMLElement;
-  private resumeBtn!:      HTMLButtonElement;
-  private elSavedInfo!:    HTMLElement;
+  /** 자동 올리기가 도는 중이면 다음 걸음의 타이머 */
+  private _autoTimer: number = 0;
+  private _autoCount: number = 0;
+  /** 승리·포기·다시 하기의 연출이 도는 동안은 어떤 조작도 받지 않는다 */
+  private _ending = false;
+  /** 나갈지 묻는 창이 떠 있는가. 그동안 끝난 연출이 할 일은 _afterExit 에 미뤄 둔다. */
+  private _exitOpen = false;
+  private _afterExit: (() => void) | null = null;
+  /** 결과 창이 떠 있으면 그것을 다시 띄우는 법 */
+  private _showingResult: (() => void) | null = null;
+  /** 연출이 끝난 뒤의 일을 새 판이 시작되면 버리기 위한 번호 */
+  private _round = 0;
 
-  // 자동저장 디바운스 타이머
-  private _saveTimer:  number = 0;
-  private _toastTimer: number = 0;
-  private elSaveToast!: HTMLElement;
-
-  /** 승리 애니메이션 종료 대기 타이머 (새 게임 시작 시 취소해야 함) */
-  private _winOverlayTimer: number = 0;
-  /** 실패 이펙트 종료 대기 폴링 타이머 (새 게임 시작 시 취소해야 함) */
-  private _restartPollTimer: number = 0;
-  /** 포기 이펙트가 끝나길 기다리는 폴링 타이머 */
-  private _failOverlayTimer: number = 0;
-
-  private failOverlay!:   HTMLElement;
-  private elGiveUpBtn!:   HTMLButtonElement;
-  private elRestartBtn!:  HTMLButtonElement;
-  private elAutoBtn!:     HTMLButtonElement;
-
-  // 확인 팝업 관련 상태
-  private _confirmFromPause = false;
-  private _confirmAction: 'newgame' | 'restart' | 'giveup' = 'newgame';
-  private elConfirmMsg!:    HTMLElement;
-  private elConfirmYesBtn!: HTMLButtonElement;
-
-  // 게임 번호 선택 관련
-  private gameNumberOverlay!:  HTMLElement;
-  private elGameNumberInput!:  HTMLInputElement;
-  /** 게임 번호 다이얼로그를 열기 직전 게임 상태 */
-  private _gnReturnState: 'idle' | 'play' | 'pause' | 'win' | 'lost' = 'idle';
+  private elMoves    = req('moves-value');
+  private elGameInfo = req('game-info');
+  private elTimer    = req('timer-value');
+  private elUndo     = req<HTMLButtonElement>('btn-undo');
+  private elAuto     = req<HTMLButtonElement>('btn-auto-complete');
+  private elRestart  = req<HTMLButtonElement>('btn-restart');
+  private elPause    = req<HTMLButtonElement>('btn-pause');
+  private start$     = req('start-overlay');
 
   constructor() {
-    this.game    = new FreecellGame();
-    this.sound   = new SoundManager();
-    this.storage = new GameStorage();
-    this._setupDOM();
-    this.renderer = new Renderer(this.canvas);
+    this.renderer.onLand = f => this._onLand(f);
     this.input = new InputHandler(this.canvas, this.game, this.renderer, {
-      onNewGame:  () => this._requestNewGame(),
-      onUndo:     () => this._undo(),
-      onAutoComplete: () => this._requestAutoComplete(),
-      onPause:    () => this._togglePause(),
-      onHelp:     () => this._toggleHelp(),
-      onMoveCard: (from, to, count) => this._handleMove(from, to, count),
-      onAutoMove: (from) => this._handleAutoMove(from),
-      isHelpOpen: () => !this.helpOverlay.classList.contains('hidden'),
-      isModalBlocking: () =>
-        !this.confirmOverlay.classList.contains('hidden') ||
-        !this.gameNumberOverlay.classList.contains('hidden'),
+      onNewGame:   () => this._requestNewGame(),
+      onUndo:      () => this._undo(),
+      onPause:     () => this._pause(),
+      onHelp:      () => this._toggleHelp(),
+      onAutoComplete: () => this._autoComplete(),
+      onMoveCard:  (from, to, count) => this._handleMove(from, to, count),
+      onAutoMove:  (from) => this._handleAutoMove(from),
+      onDropBack:  (drag, over) => this._dropBack(drag, over),
+      onInvalid:   () => this.sound.play('error', 1, 0.6),
+      onChange:    () => this._draw(),
+      canGrab:     () => !this._autoTimer && !this._ending,
+      isBlocked:   () => this.ui.isOpen || this._onStart() || this._ending,
+      onEscapeModal: () => this.ui.escape(),
     });
   }
 
   // ── 초기화 ─────────────────────────────────────────────────────────────
 
   async start(): Promise<void> {
-    await this.renderer.init();
-    await this.storage.init();
-    for (const choice of LEVEL_CHOICES) {
-      const state = await this.storage.loadLfsrState(choice === 'random' ? undefined : choice);
-      if (state !== null) this._lfsrStates[choice] = state;
-    }
-    this._levelChoice = this._loadLevelChoice();
+    try {
+      const v = localStorage.getItem(LEVEL_KEY);
+      if (isLevel(v)) this.level = v;
+    } catch { /* 읽을 수 없으면 기본값 */ }
     this._bindButtons();
-    this._bindResize();
-    this._bindPageHide();
-    this._updateUI(); // 시작 화면의 버튼 활성 상태
-    this._loop();
-
-    // 저장된 게임이 있으면 이어하기 버튼 활성화
+    this._bindPage();
+    this._applySettings();
+    await Promise.all([this.renderer.art.use(this.settings.front), this.storage.init()]);
+    this.renderer.resize();
+    for (const c of LEVEL_CHOICES) {
+      const v = await this.storage.loadLfsrState(c === 'random' ? undefined : c);
+      if (v !== null) this.lfsrState[c] = v;
+    }
     await this._checkSavedGame();
+    this._updateUI();
+    // 이펙트와 얼굴 그림은 처음 쓸 때 늦게 뜨지 않게 미리 읽어 둔다.
+    for (const f of ['bohee_think', 'bohee_happy', 'bohee_tip', 'jihee_ask']) void loadImage(`asset/img/talk_${f}.webp`);
+    void loadImage('asset/img/art_fx_star.webp'); void loadImage('asset/img/art_fx_suits.webp');
   }
 
-  private _setupDOM(): void {
-    this.canvas       = req<HTMLCanvasElement>('game-canvas');
-    this.elMoves      = req('moves-value');
-    this.elTimer      = req('timer-value');
-    this.elUndoBtn    = req<HTMLButtonElement>('btn-undo');
-    this.elPauseBtn   = req<HTMLButtonElement>('btn-pause');
-    this.startOverlay = req('start-overlay');
-    this.pauseOverlay = req('pause-overlay');
-    this.winOverlay   = req('win-overlay');
-    this.elWinMoves   = req('win-moves');
-    this.elWinTime    = req('win-time');
-    this.resumeBtn    = req<HTMLButtonElement>('overlay-continue-btn');
-    this.elSavedInfo  = req('saved-info');
-    this.elSaveToast      = req('save-toast');
-    this.helpOverlay      = req('help-overlay');
-    this.confirmOverlay   = req('confirm-overlay');
-    this.elConfirmMsg     = req('confirm-msg');
-    this.elConfirmYesBtn  = req<HTMLButtonElement>('confirm-yes-btn');
-    this.failOverlay      = req('fail-overlay');
-    this.elGiveUpBtn      = req<HTMLButtonElement>('btn-give-up');
-    this.elRestartBtn     = req<HTMLButtonElement>('btn-restart');
-    this.elAutoBtn        = req<HTMLButtonElement>('btn-auto-complete');
-    this.gameNumberOverlay = req('game-number-overlay');
-    this.elGameNumberInput = req<HTMLInputElement>('game-number-input');
-  }
+  private _onStart(): boolean { return !this.start$.classList.contains('hidden'); }
 
   private _bindButtons(): void {
-    req('btn-new').addEventListener('click', () => this._requestNewGame());
-    this.elRestartBtn.addEventListener('click', () => this._requestRestart());
-    this.elUndoBtn.addEventListener('click', () => this._undo());
-    this.elPauseBtn.addEventListener('click', () => this._togglePause());
-
-    // 음소거 토글
-    const muteBtn = req<HTMLButtonElement>('btn-mute');
-    muteBtn.addEventListener('click', () => {
-      this.sound.toggleMute();
-      muteBtn.textContent = this.sound.muted ? '🔇' : '🔊';
-      muteBtn.title       = this.sound.muted ? '소리 켜기' : '소리 끄기';
-    });
-
-    // 시작 화면
-    req('overlay-start-btn').addEventListener('click', async () => {
-      await this.sound.init();
-      this._showGameNumberDialog();
-    });
-    // 이어하기 버튼
-    this.resumeBtn.addEventListener('click', async () => {
-      await this.sound.init();
-      await this._continueGame();
-    });
-    // 일시정지 재개
-    req('overlay-resume-btn').addEventListener('click', () => {
-      this._togglePause();
-    });
-    // 승리 후 새 게임
-    req('overlay-win-new-btn').addEventListener('click', () => {
-      this._showGameNumberDialog();
-    });
-    // 포기
-    this.elGiveUpBtn.addEventListener('click', () => this._requestGiveUp());
-    this.elAutoBtn.addEventListener('click', () => this._requestAutoComplete());
-    // 포기 후: 같은 판 다시 하기 / 새 게임
-    req('overlay-fail-retry-btn').addEventListener('click', () => {
-      this._restartSameDeal();
-    });
-    req('overlay-fail-new-btn').addEventListener('click', () => {
-      this._showGameNumberDialog();
-    });
-    // 도움말 닫기
-    req('help-close-btn').addEventListener('click', () => {
-      this._toggleHelp();
-    });
-    // 게임 번호 선택
-    req('game-number-start-btn').addEventListener('click', () => {
-      this._onGameNumberStart();
-    });
-    req('game-number-cancel-btn').addEventListener('click', () => {
-      this._onGameNumberCancel();
-    });
-    // 난이도 선택 (번호를 비워둔 새 게임에 적용)
-    for (const btn of this._levelButtons()) {
-      btn.addEventListener('click', () => {
-        const choice = btn.dataset.level;
-        if (choice === 'random' || isDifficulty(choice)) this._setLevelChoice(choice);
-        this.elGameNumberInput.focus();
+    const on = (id: string, run: () => void): void => {
+      req(id).addEventListener('click', e => {
+        this.sound.init(); this.sound.play('click');
+        (e.currentTarget as HTMLElement).blur();         // Space 와 Enter 가 단추를 다시 누르지 않게
+        run();
       });
-    }
-    this._syncLevelButtons();
-    this.elGameNumberInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') this._onGameNumberStart();
-      if (e.key === 'Escape') this._onGameNumberCancel();
-    });
-    // 새 게임 / 다시 하기 확인 팝업
-    req('confirm-yes-btn').addEventListener('click', () => {
-      this.confirmOverlay.classList.add('hidden');
-      if (this._confirmAction === 'restart') {
-        this._doRestart();
-      } else if (this._confirmAction === 'giveup') {
-        this._doGiveUp();
-      } else {
-        this._showGameNumberDialog();
-      }
-    });
-    req('confirm-no-btn').addEventListener('click', () => {
-      this.confirmOverlay.classList.add('hidden');
-      if (this._confirmFromPause) {
-        // 원래 일시정지 상태였으면 → 일시정지 화면 복원
-        this.pauseOverlay.classList.remove('hidden');
-      } else {
-        // 원래 플레이 중이었으면 → 게임 재개
-        this.game.resume();
-        this._updateUI();
-        this._startTimer();
-        this.elPauseBtn.textContent = '⏸ 일시정지';
-      }
-    });
-  }
-
-  private _bindResize(): void {
-    const ro = new ResizeObserver(() => { this.renderer.resize(); });
-    ro.observe(this.canvas);
-    window.addEventListener('orientationchange', () => {
-      setTimeout(() => this.renderer.resize(), 100);
-    });
-  }
-
-  /** 페이지 닫힘/숨김 시 즉시 저장 (beforeunload / pagehide 대응) */
-  private _bindPageHide(): void {
-    const saveNow = () => {
-      if (this.game.state === 'play' || this.game.state === 'pause') {
-        // pagehide/visibilitychange 에서는 async 불가 → 동기-유사 방식
-        this._syncElapsed();
-        const snap = this.game.serialize(this.elapsed);
-        this.storage.save(snap); // Promise 반환하지만 awaiting은 안함 (허용됨)
-      }
     };
-    window.addEventListener('pagehide',          saveNow);
-    window.addEventListener('beforeunload',       saveNow);
+    on('btn-new',      () => this._requestNewGame());
+    on('btn-restart',  () => this._requestRestart());
+    on('btn-undo',     () => this._undo());
+    on('btn-auto-complete', () => this._autoComplete());
+    on('btn-pause',    () => this._pause());
+    on('btn-settings', () => this._openSettings());
+    on('btn-exit',   () => this._askExit());
+    on('start-exit', () => this._askExit());
+    this.startNumber = this.ui.numberField(() => this._startFrom(this.startNumber));
+    req('start-number').replaceWith(this.startNumber.el);
+    on('overlay-start-btn',    () => this._startFrom(this.startNumber));
+    on('overlay-continue-btn', () => void this._continueGame());
+    on('start-help',     () => this._toggleHelp());
+    on('start-settings', () => this._openSettings());
+    this.ui.levels(document.querySelector('#start-overlay [data-levels]')!, () => this.level, v => this._setLevel(v));
+  }
+
+  private _bindPage(): void {
+    guardBack(() => this._goBack());
+    new ResizeObserver(() => { this.renderer.resize(); this._drawNow(); }).observe(this.canvas);
+    const saveNow = (): void => { if (this._playing()) this._saveNow(); };
+    window.addEventListener('pagehide',     saveNow);
+    window.addEventListener('beforeunload', saveNow);
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') saveNow();
+      const hidden = document.visibilityState === 'hidden';
+      if (hidden) saveNow();
+      this.sound.setVisible(!hidden);
+      if (!hidden) this._draw();
+    });
+    this.canvas.addEventListener('pointerdown', () => this.sound.init());
+  }
+
+  // ── 설정 ────────────────────────────────────────────────────────────────
+
+  /** 설정 값을 화면과 소리에 입힌다. */
+  private _applySettings(): void {
+    const s = this.settings, bg = backgroundOf(s.bg);
+    const root = document.documentElement.style;
+    root.setProperty('--base', bg.base);
+    root.setProperty('--accent', bg.accent);
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', bg.base);
+    req('bg').style.backgroundImage = `url(${assetUrl(bgImage(bg.id))})`;
+    this.renderer.fx = s.fx;
+    this.renderer.accent = bg.accent;
+    this.sound.sfx = s.sfx;
+    this.sound.setMusic(s.music);
+    // 시작 화면의 부채꼴도 고른 카드로
+    const front = frontOf(s.front);
+    const fan = ['s10', 'hj', 'cq', 'dk', 'sa'].map(n => cardPic(front, n));
+    fan.forEach((el, i) => { el.style.transform = `rotate(${(i - 2) * 13}deg)`; });
+    req('start-fan').replaceChildren(...fan);
+  }
+
+  private _changeSettings(patch: Partial<Settings>): void {
+    Object.assign(this.settings, patch);
+    saveSettings(this.settings);
+    this._applySettings();
+    if (patch.front) void this.renderer.art.use(this.settings.front).then(() => this._draw());
+  }
+
+  private _openSettings(): void {
+    if (this._ending) return;
+    this._hold();
+    this.ui.settings(this.settings, this.game.state === 'pause', {
+      change: p => this._changeSettings(p),
+      close:  () => this._resume(),
+      help:   () => this._openHelp(),
+      giveUp: () => this._requestGiveUp(),
     });
   }
 
-  // ── 저장/불러오기 ──────────────────────────────────────────────────────
+  private _setLevel(v: string): void {
+    if (!isLevel(v)) return;
+    this.level = v;
+    // 저장소를 쓸 수 없어도(사생활 보호 모드 등) 이번 실행 동안은 선택이 유지된다.
+    try { localStorage.setItem(LEVEL_KEY, v); } catch { /* 무시 */ }
+  }
 
-  /** 시작 화면에서 저장 게임 존재 여부 확인 후 이어하기 버튼 표시 */
+  // ── 저장 / 불러오기 ────────────────────────────────────────────────────
+
   private async _checkSavedGame(): Promise<void> {
     const snap = await this.storage.load();
-    if (snap) {
-      this.resumeBtn.classList.remove('hidden');
-      this.elSavedInfo.textContent =
-        `저장: ${formatSavedAt(snap.savedAt)}  ·  이동 ${snap.moveCount}회  ·  ${this._formatTime(snap.elapsed)}`;
-      this.elSavedInfo.classList.remove('hidden');
-    } else {
-      this.resumeBtn.classList.add('hidden');
-      this.elSavedInfo.classList.add('hidden');
-    }
+    req('overlay-continue-btn').classList.toggle('hidden', !snap);
+    if (snap) req('saved-info').textContent = `${formatSavedAt(snap.savedAt)} · 이동 ${snap.moveCount}회 · ${this._formatTime(snap.elapsed)}`;
   }
 
-  /** 저장된 게임 이어하기 */
   private async _continueGame(): Promise<void> {
     const snap = await this.storage.load();
     if (!snap) { this._newGame(); return; }
-
-    this.sound.init();
-    this._stopTimer();
-    this._cancelWinOverlayTimer();
-    this._cancelRestartPoll();
-    this.renderer.stopEffects();
-    this.input.clearSelection();
+    this._begin();
     const restoredElapsed = this.game.restore(snap);
     if (restoredElapsed === null) {
-      // 복원 실패 → 새 게임
       await this.storage.clear();
       this._newGame();
       return;
     }
-
     this.elapsed = restoredElapsed;
-    this._hideAllOverlays();
+    if (this.game.state === 'pause') this.game.resume();
+    this._startTimer();
     this._updateUI();
-    this._updateGameNumberDisplay();
-
-    if (this.game.state === 'play') {
-      this._startTimer();
-    } else {
-      // 저장 당시 pause 상태였으면 재개
-      this.game.resume();
-      this._updateUI();
-      this._startTimer();
-    }
   }
 
-  /**
-   * 이동 후 자동저장 (디바운스 800ms)
-   * 연속 이동 시 마지막 이동만 저장되도록 처리
-   */
+  /** 지금 판을 바로 저장한다. 페이지가 닫힐 때도 불리므로 기다리지 않는다. */
+  private _saveNow(): void {
+    this._syncElapsed();
+    void this.storage.save(this.game.serialize(this.elapsed));
+  }
+
   private _scheduleSave(): void {
-    if (this._saveTimer) clearTimeout(this._saveTimer);
-    this._saveTimer = window.setTimeout(async () => {
-      if (this.game.state === 'play' || this.game.state === 'pause') {
-        this._syncElapsed();
-        const snap = this.game.serialize(this.elapsed);
-        await this.storage.save(snap);
-        this._showSaveToast();
-      }
-    }, 800);
+    clearTimeout(this._saveTimer);
+    this._saveTimer = window.setTimeout(() => { if (this._playing()) this._saveNow(); }, 800);
   }
 
-  /** 자동저장 완료 토스트 표시 (1.5초 후 사라짐) */
-  private _showSaveToast(): void {
-    if (this._toastTimer) clearTimeout(this._toastTimer);
-    this.elSaveToast.classList.add('show');
-    this._toastTimer = window.setTimeout(() => {
-      this.elSaveToast.classList.remove('show');
-    }, 1500);
+  /** 끝난 판은 이어하기에서 지운다. 기다리던 자동저장이 되살리지 않게 함께 멈춘다. */
+  private _forgetSave(): void {
+    clearTimeout(this._saveTimer);
+    void this.storage.clear();
   }
 
   // ── 게임 흐름 ───────────────────────────────────────────────────────────
 
-  /** 확인 팝업 공통 표시 헬퍼 */
-  private _showConfirm(action: 'newgame' | 'restart' | 'giveup'): void {
-    this._confirmAction   = action;
-    this._confirmFromPause = this.game.state === 'pause';
-
-    if (action === 'restart') {
-      this.elConfirmMsg.innerHTML     = '현재 게임을 처음부터<br>다시 시작할까요?';
-      this.elConfirmYesBtn.textContent = '♻ 다시 하기';
-    } else if (action === 'giveup') {
-      this.elConfirmMsg.innerHTML     = '정말 포기하시겠습니까?';
-      this.elConfirmYesBtn.textContent = '✕ 포기';
-    } else {
-      this.elConfirmMsg.innerHTML     = '진행 중인 게임을 포기하고<br>새 게임을 시작할까요?';
-      this.elConfirmYesBtn.textContent = '✦ 새 게임';
-    }
-
-    if (this.game.state === 'play') {
-      this.game.pause();
-      this._updateUI();
-      this._stopTimer();
-      this.elPauseBtn.textContent = '▶ 계속';
-    }
-    this.pauseOverlay.classList.add('hidden');
-    this.confirmOverlay.classList.remove('hidden');
+  /** 판을 새로 여는 모든 길이 지나는 곳: 남은 연출, 창, 타이머를 치운다. */
+  private _begin(): void {
+    this._round++;
+    this._exitOpen = false;
+    this._afterExit = this._showingResult = null;
+    this._ending = false;
+    this._stopAuto();
+    this._stopTimer();
+    this.sound.init();
+    this.renderer.stopEffects();
+    this.input.clearSelection();
+    this.ui.close();
+    this.ui.clearStamp();
+    this.start$.classList.add('hidden');
   }
 
-  /** 새 게임 요청: 게임 진행 중이면 확인 팝업, 아니면 게임 번호 선택으로 */
-  private _requestNewGame(): void {
-    if (this._restartPending) return;
-    if (this.game.state === 'play' || this.game.state === 'pause') {
-      this._showConfirm('newgame');
-    } else {
-      this._showGameNumberDialog();
-    }
+  /** 번호 칸에 적힌 대로 새 판을 연다. 잘못 적었으면 칸이 스스로 알리고 여기서는 아무것도 하지 않는다. */
+  private _startFrom(field: NumberField): void {
+    const n = field.read();
+    if (n !== null) this._newGame(n === 'blank' ? undefined : n);
   }
 
-  /** 게임 번호 선택 다이얼로그 표시 */
-  private _showGameNumberDialog(): void {
-    this._gnReturnState = this.game.state;
-    // 승리/포기 이펙트 중에 열면, 예약된 결과 오버레이가 이 창 위로 뒤늦게 뜨지 않도록 취소
-    // (취소 버튼을 누르면 _onGameNumberCancel 이 결과 오버레이를 바로 보여준다)
-    this._cancelWinOverlayTimer();
-    this._cancelFailOverlayTimer();
-    this._hideAllOverlays();
-    this.elGameNumberInput.value = '';
-    this._clearGameNumberError();
-    this.gameNumberOverlay.classList.remove('hidden');
-    // 약간의 딜레이 후 포커스 (오버레이 전환 애니메이션 후)
-    setTimeout(() => this.elGameNumberInput.focus(), 50);
+  private _newGame(gameNumber = this._nextRandomGameNumber()): void {
+    this._begin();
+    this._forgetSave();
+    this.game.deal(gameNumber);
+    this._dealt();
   }
 
-  /** 게임 번호 다이얼로그에서 시작 */
-  private _onGameNumberStart(): void {
-    const raw = this.elGameNumberInput.value.trim();
+  /** deal() 시 저장한 초기 배치로 되돌려 재시작 (새 셔플 없음) */
+  private _restartSameDeal(): void {
+    this._begin();
+    if (!this.game.restart()) { this._newGame(); return; }
+    this._dealt();
+  }
 
-    // 비워두면 선택한 난이도에서 번호를 고른다 — LFSR 순서라 한 바퀴 동안 같은 판이 다시 나오지 않는다
-    if (raw === '') {
-      this._clearGameNumberError();
-      this.gameNumberOverlay.classList.add('hidden');
-      this._newGame(this._nextRandomGameNumber());
-      return;
-    }
+  /** 카드를 한 장씩 나눠 준다. */
+  private _dealt(): void {
+    this.elapsed = 0;
+    this._startTimer();
+    this.sound.play('shuffle', 1, 0.7);
+    this.renderer.deal(this.game, { style: 'deal', gap: 24, delay: 120 });
+    this._updateUI();
+    this._scheduleSave();
+  }
 
-    const parsed = parseInt(raw, 10);
-    // 범위 밖/비정수 → 안내 후 다이얼로그 유지 (무음 fallback 제거)
-    if (isNaN(parsed) || parsed < 1 || parsed > 32000) {
-      this._showGameNumberError('1 – 32000 사이의 숫자를 입력하세요.');
-      return;
-    }
-    // 풀 수 없는 게임 → 안내 후 다이얼로그 유지
-    if (GameController.UNSOLVABLE_GAMES.includes(parsed)) {
-      this._showGameNumberError(`#${parsed}은(는) 풀 수 없는 게임입니다. 다른 번호를 입력하세요.`);
-      return;
-    }
+  /** 창을 띄우는 동안 판을 멈춘다. */
+  private _hold(): void {
+    this._stopAuto();
+    if (this.game.state !== 'play') return;
+    this.game.pause();
+    this._stopTimer();
+  }
 
-    this._clearGameNumberError();
-    this.gameNumberOverlay.classList.add('hidden');
-    this._newGame(parsed);
+  /** 창을 닫고 판을 잇는다. */
+  private _resume(): void {
+    this.ui.close();
+    if (this.game.state !== 'pause') return;
+    this.game.resume();
+    this._startTimer();
+    this._updateUI();
+  }
+
+  private _playing(): boolean { return this.game.state === 'play' || this.game.state === 'pause'; }
+
+  /**
+   * 새 게임: 난이도나 번호를 고르는 물음을 띄운다. 하던 판이 있으면 그것이 사라진다고 말한다.
+   * @param back 그만두었을 때 돌아갈 곳. 없으면 하던 판이다.
+   */
+  private _requestNewGame(back?: () => void): void {
+    if (this._ending) return;
+    const playing = this._playing(), stay = back ?? ((): void => this._resume());
+    this._hold();
+    const levels = document.createElement('div'), box = document.createElement('div');
+    levels.className = 'levels';
+    this.ui.levels(levels, () => this.level, v => this._setLevel(v));
+    const number = this.ui.numberField(() => this._startFrom(number));
+    box.className = 'setup';
+    box.append(levels, number.el);
+    this.ui.ask('bohee_think', playing ? '하던 판은 사라져요. 새 게임을 시작할까요?' : '어떤 판으로 할까요? 번호를 비워 두면 골라 드려요.', [
+      { label: playing ? '계속하기' : '닫기', kind: playing ? 'go' : 'plain', run: stay },
+      { label: '새 게임', kind: playing ? 'stop' : 'go', run: () => this._startFrom(number) },
+    ], stay, box);
+  }
+
+  private _requestRestart(): void {
+    if (this._ending || !this._playing() || !this.game.canRestart) return;
+    this._hold();
+    this.ui.ask('bohee_think', '같은 카드 배열로 처음부터 다시 할까요?', [
+      { label: '계속하기', kind: 'go', run: () => this._resume() },
+      { label: '다시 하기', kind: 'stop', run: () => this._doRestart() },
+    ], () => this._resume());
+  }
+
+  private _requestGiveUp(): void {
+    this.ui.ask('jihee_ask', '이 판을 포기할까요? 하던 판은 저장되지 않아요.', [
+      { label: '계속하기', kind: 'go', run: () => this._resume() },
+      { label: '포기', kind: 'stop', run: () => this._onFail() },
+    ], () => this._resume());
+  }
+
+  /** 다시 하기 실행: 카드가 모두 날아간 다음 같은 배열로 다시 시작한다. */
+  private _doRestart(): void {
+    this.ui.close();
+    this._ending = true;
+    this._forgetSave();
+    this.sound.play('back');
+    this._finish(FAIL_CAP_MS, done => this.renderer.startFailEffect(this.game, done),
+      () => this._unlessExiting(() => this._restartSameDeal()));
+    this._updateUI();
   }
 
   /**
-   * LFSR을 전진시켜 다음 게임 번호를 고르고 새 상태를 저장한다 (풀 수 없는 판은 제외).
-   * 난이도를 골랐으면 그 난이도의 번호만, 랜덤이면 1~32000 전체에서 고른다.
-   * 상태는 선택 방식마다 따로 관리하므로 난이도를 바꿔도 각자의 순서가 이어진다.
+   * 끝의 연출을 돌리고, 끝나면 then 을 한 번 한다. capMs 가 지나도 끝나지 않으면 연출을 버리고 넘어간다:
+   * 그동안은 입력을 받지 않으므로, 상한이 없으면 화면이 갱신되지 않을 때 판이 멈춘 것처럼 된다.
+   */
+  private _finish(capMs: number, start: (done: () => void) => void, then: () => void): void {
+    const round = this._round;
+    let over = false;
+    const once = (): void => {
+      if (over || round !== this._round) return;
+      over = true;
+      then();
+    };
+    window.setTimeout(() => {
+      if (over || round !== this._round) return;
+      this.renderer.stopEffects();
+      this.ui.clearStamp();
+      once();
+    }, capMs);
+    start(once);
+  }
+
+  /**
+   * LFSR 을 전진시켜 다음 게임 번호를 고르고 새 상태를 저장한다 (풀 수 없는 판은 제외).
+   * 상태는 난이도마다 따로 두므로 난이도를 바꿔도 각자의 순서가 이어지고, 한 바퀴 동안 같은 판이 나오지 않는다.
    */
   private _nextRandomGameNumber(): number {
-    const choice = this._levelChoice;
-    const state  = this._lfsrStates[choice] ?? randomLfsrState();
-    const r = choice === 'random'
-      ? nextGameNumber(state, GameController.UNSOLVABLE_GAMES)
-      : nextGameNumberOfDifficulty(choice, state, GameController.UNSOLVABLE_GAMES);
-    this._lfsrStates[choice] = r.state;
-    this.storage.saveLfsrState(r.state, choice === 'random' ? undefined : choice);
+    const level = this.level, state = this.lfsrState[level] ?? randomLfsrState();
+    const r = level === 'random'
+      ? nextGameNumber(state, UNSOLVABLE_GAMES)
+      : nextGameNumberOfDifficulty(level, state, UNSOLVABLE_GAMES);
+    this.lfsrState[level] = r.state;
+    void this.storage.saveLfsrState(r.state, level === 'random' ? undefined : level);
     return r.gameNumber;
   }
 
-  // ── 난이도 선택 ─────────────────────────────────────────────────────────
-
-  private _levelButtons(): HTMLButtonElement[] {
-    return Array.from(document.querySelectorAll<HTMLButtonElement>('#level-select [data-level]'));
+  /** 판의 이름: "#번호 난이도" (번호가 없는 옛 저장본은 "-") */
+  private _gameInfoText(): string {
+    const n = this.game.gameNumber, level = difficultyOf(n);
+    return n > 0 ? `#${n}${level ? ` ${DIFFICULTY_LABEL[level]}` : ''}` : '-';
   }
 
-  private _syncLevelButtons(): void {
-    for (const btn of this._levelButtons()) {
-      const on = btn.dataset.level === this._levelChoice;
-      btn.classList.toggle('selected', on);
-      btn.setAttribute('aria-checked', on ? 'true' : 'false');
+  private _pause(): void {
+    if (this._ending || this.game.state !== 'play') return;
+    this._hold();
+    this._saveNow();
+    this.ui.ask('bohee_happy', '잠깐 쉬어 가요. 하던 판은 저장해 두었어요.', [
+      { label: '계속하기', kind: 'go', run: () => this._resume() },
+    ], () => this._resume());
+  }
+
+  private _toggleHelp(): void {
+    if (this._ending) return;
+    if (this.ui.isOpen) this._resume(); else this._openHelp();
+  }
+  private _openHelp(): void {
+    this._hold();
+    this.ui.help(frontOf(this.settings.front), () => this._resume());
+  }
+
+  // ── 뒤로가기와 나가기 ──────────────────────────────────────────────────
+
+  /** 브라우저의 뒤로가기: 열린 창부터 한 단계씩 닫고, 닫을 것이 없으면 나갈지 묻는다. */
+  private _goBack(): void {
+    if (!this.ui.isOpen) this._askExit();
+    else if (this.ui.canGoBack) this.ui.escape();          // 묻는 창에서는 "계속하기"와 같다
+    else this._askExit(this._showingResult ?? undefined);  // 결과 창: 계속하면 결과로 돌아온다
+  }
+
+  /** @param back "계속하기"를 골랐을 때 돌아갈 곳. 없으면 하던 판이나 시작 화면이다. */
+  private _askExit(back?: () => void): void {
+    const playing = this._playing() && !this._ending;
+    if (playing) {
+      this._hold();
+      this._saveNow();
     }
-  }
-
-  private _setLevelChoice(choice: LevelChoice): void {
-    this._levelChoice = choice;
-    this._syncLevelButtons();
-    try {
-      localStorage.setItem(LEVEL_PREF_KEY, choice);
-    } catch {
-      // 저장소를 쓸 수 없어도(사생활 보호 모드 등) 이번 실행 동안은 선택이 유지된다
-    }
-  }
-
-  private _loadLevelChoice(): LevelChoice {
-    try {
-      const v = localStorage.getItem(LEVEL_PREF_KEY);
-      if (v === 'random' || isDifficulty(v)) return v;
-    } catch {
-      // 읽을 수 없으면 기본값
-    }
-    return 'random';
-  }
-
-  private _showGameNumberError(msg: string): void {
-    const el = document.getElementById('game-number-error');
-    if (el) {
-      el.textContent = msg;
-      el.classList.remove('hidden');
-    }
-    this.elGameNumberInput.focus();
-    this.elGameNumberInput.select();
-  }
-
-  private _clearGameNumberError(): void {
-    const el = document.getElementById('game-number-error');
-    if (el) {
-      el.textContent = '';
-      el.classList.add('hidden');
-    }
-  }
-
-  /** 게임 번호 다이얼로그에서 취소 */
-  private _onGameNumberCancel(): void {
-    this.gameNumberOverlay.classList.add('hidden');
-    const s = this._gnReturnState;
-    if (s === 'idle') {
-      this.startOverlay.classList.remove('hidden');
-    } else if (s === 'win') {
-      this.winOverlay.classList.remove('hidden');
-    } else if (s === 'lost') {
-      this.failOverlay.classList.remove('hidden');
-    } else if (s === 'pause') {
-      this.pauseOverlay.classList.remove('hidden');
-    } else {
-      // play 상태였던 경우 (confirm → game-number-dialog 경로)
-      this.game.resume();
-      this._updateUI();
-      this._startTimer();
-      this.elPauseBtn.textContent = '⏸ 일시정지';
-    }
-  }
-
-  /** 다시 하기 요청 */
-  private _requestRestart(): void {
-    if (this._restartPending) return;
-    if (this.game.state === 'play' || this.game.state === 'pause') {
-      this._showConfirm('restart');
-    } else if (this.game.state === 'lost') {
-      // 이미 포기한 판 — 잃을 진행 상황이 없으므로 확인 없이 바로 다시 시작
-      this._restartSameDeal();
-    }
-    // idle/win 상태에서는 다시 하기 의미 없음
-  }
-
-  // ── 포기 ───────────────────────────────────────────────────────────────
-
-  /** 포기 요청: 진행 중인 판일 때만 확인 팝업 표시 */
-  private _requestGiveUp(): void {
-    if (this._autoCompleting) return; // 자동 완료 중에는 곧 승리하므로 무시
-    if (this._restartPending) return;
-    if (this.game.state === 'play' || this.game.state === 'pause') {
-      this._showConfirm('giveup');
-    }
-  }
-
-  /** 포기 확정: 실패 이펙트 후 결과(패배) 오버레이 표시 */
-  private _doGiveUp(): void {
-    if (!this.game.giveUp()) return;
-
-    this._stopTimer();
-    this._cancelWinOverlayTimer();
-    this._cancelRestartPoll();
-    this._cancelPendingSave();
-    this.input.clearSelection();
-    this.storage.clear(); // 포기한 판은 이어하기 대상이 아님
-    this.elPauseBtn.textContent = '⏸ 일시정지';
-    this._hideAllOverlays();
-    this._updateUI();
-
-    const n = this.game.gameNumber;
-    req('fail-game').textContent  = n > 0 ? `#${n}` : '랜덤';
-    req('fail-moves').textContent = String(this.game.moveCount);
-    req('fail-time').textContent  = this._formatTime(this.elapsed);
-    // 초기 배열을 모르는 판(옛 저장본의 번호 없는 게임)은 같은 판 다시 하기를 숨김
-    req('overlay-fail-retry-btn')
-      .classList.toggle('hidden', !this.game.canRestart);
-
-    this.sound.play('lose');
-    this.renderer.startFailEffect(this.game);
-
-    // 이펙트가 끝나면 오버레이 표시 (안전장치로 최대 8초 대기)
-    const startedAt = Date.now();
-    const showWhenDone = () => {
-      if (!this.renderer.isFailAnimating || Date.now() - startedAt > 8000) {
-        this._failOverlayTimer = 0;
-        this.failOverlay.classList.remove('hidden');
-      } else {
-        this._failOverlayTimer = window.setTimeout(showWhenDone, 100);
-      }
+    this._exitOpen = true;
+    const stay = (): void => {
+      this._exitOpen = false;
+      const waiting = this._afterExit;
+      this._afterExit = null;
+      if (this._ending || waiting) { this.ui.close(); waiting?.(); }
+      else if (back) back();
+      else this._resume();
     };
-    this._failOverlayTimer = window.setTimeout(showWhenDone, 100);
+    this.ui.ask('bohee_think', playing ? '게임을 닫을까요? 하던 판은 저장해 두었어요.' : '게임을 닫을까요?', [
+      { label: '계속하기', kind: 'go', run: stay },
+      { label: '닫기', kind: 'stop', run: () => leavePage(() => { stay(); this.ui.toast('뒤로가기를 한 번 더 누르면 닫힙니다.', 'bohee_tip', 3000); }) },
+    ], stay);
   }
 
-  /** 예약된 패배 오버레이 표시 취소 (포기 직후 새 게임/다시 하기 시 누출 방지) */
-  private _cancelFailOverlayTimer(): void {
-    if (this._failOverlayTimer) {
-      clearTimeout(this._failOverlayTimer);
-      this._failOverlayTimer = 0;
-    }
+  /** 연출이 끝난 뒤의 일. 나갈지 묻는 중이면 답을 들은 다음에 한다: 묻는 창이 저절로 바뀌지 않는다. */
+  private _unlessExiting(run: () => void): void {
+    if (this._exitOpen) this._afterExit = run; else run();
   }
 
-  /** 예약된 자동저장 취소 (포기 직후 뒤늦은 저장으로 이어하기가 되살아나는 것 방지) */
-  private _cancelPendingSave(): void {
-    if (this._saveTimer) {
-      clearTimeout(this._saveTimer);
-      this._saveTimer = 0;
-    }
-  }
+  // ── 한 수 ───────────────────────────────────────────────────────────────
 
-  /** 포기한 판을 이펙트 없이 같은 배열로 처음부터 다시 시작 */
-  private _restartSameDeal(): void {
-    if (!this.game.canRestart) return;
-    this.sound.init();
-    this._stopTimer();
-    this._stopAutoComplete();
-    this._cancelFailOverlayTimer();
-    this._cancelRestartPoll();
-    this.renderer.stopEffects();
-    this.input.clearSelection();
-    if (!this.game.restart()) return;
-    this.elapsed = 0;
-    this._startTimer();
-    this._hideAllOverlays();
-    this.elPauseBtn.textContent = '⏸ 일시정지';
-    this._updateUI();
-    this._updateGameNumberDisplay();
-    this.storage.clear();
-    this._scheduleSave();
-  }
-
-  /** 실패 이펙트 후 동일 배열로 재시작 */
-  private _doRestart(): void {
-    // 초기 배열을 모를 때는 이펙트/리셋 없이 게임 재개 (저장 데이터 보호)
-    if (!this.game.canRestart) {
-      this.game.resume();
-      this._updateUI();
-      this._startTimer();
-      this.elPauseBtn.textContent = '⏸ 일시정지';
-      return;
-    }
-
-    this._stopTimer();
-    this._stopAutoComplete();
-    this._cancelWinOverlayTimer();
-    // 대기 타이머가 겹치면 먼저 만든 쪽이 지워지지 않고 남아 판을 계속 초기화한다
-    this._cancelRestartPoll();
-    this.input.clearSelection();
-    this.elPauseBtn.textContent = '⏸ 일시정지';
-    this._hideAllOverlays();
-
-    // 실패 이펙트 시작 (현재 카드 배치에서 불타며 날아감)
-    this.sound.play('lose');
-    this.renderer.startFailEffect(this.game);
-
-    // 애니메이션 완료 후 동일 배열로 재시작.
-    // 화면 갱신이 느리거나 멈춘 환경(가려진 창 등)에서는 이펙트가 끝나지 않으므로 최대 8초만 기다린다
-    // — 기다리는 동안은 입력을 받지 않아, 상한이 없으면 판이 멈춘 것처럼 보인다.
-    const startedAt = Date.now();
-    this._restartPollTimer = window.setInterval(() => {
-      if (!this.renderer.isFailAnimating || Date.now() - startedAt > 8000) {
-        this._cancelRestartPoll();
-        this.renderer.stopEffects();
-        this.game.restart();
-        this.elapsed = 0;
-        this._startTimer();
-        this._updateUI();
-        this.storage.clear();
-        this._scheduleSave();
-      }
-    }, 100);
-    this._updateUI(); // 기다리는 동안 버튼 비활성
-  }
-
-  /**
-   * 다시 하기 이펙트가 끝나길 기다리는 중인지.
-   * 이 동안 판은 pause 상태로 멈춰 있고 보드는 보이지 않으므로,
-   * 일시정지 해제·새 게임·다시 하기·포기 요청을 받지 않는다 (곧 같은 판이 새로 시작된다).
-   */
-  private get _restartPending(): boolean { return this._restartPollTimer !== 0; }
-
-  private _cancelRestartPoll(): void {
-    if (this._restartPollTimer) {
-      clearInterval(this._restartPollTimer);
-      this._restartPollTimer = 0;
-    }
-  }
-
-  private _newGame(gameNumber?: number): void {
-    // 키보드(N)로 시작하는 경로에서도 사운드가 초기화되도록 보장 (버튼 클릭 없이 진입 가능)
-    this.sound.init();
-    this._stopTimer();
-    // 자동 올리기 도중 새 게임을 시작하면 새 판의 카드를 계속 올리게 되므로 먼저 중단
-    this._stopAutoComplete();
-    this._cancelWinOverlayTimer();
-    this._cancelFailOverlayTimer();
-    this._cancelRestartPoll();
-    this.renderer.stopEffects();
-    this.input.clearSelection();
-    this.storage.clear();
-    this.game.deal(gameNumber);
-    this.elapsed = 0;
-    this._startTimer();
-    this._hideAllOverlays();
-    this.elPauseBtn.textContent = '⏸ 일시정지';
-    this._updateUI();
-    this._updateGameNumberDisplay();
-    this._scheduleSave();
-  }
-
-  private _updateGameNumberDisplay(): void {
-    const el = document.getElementById('game-number-display');
-    if (!el) return;
-    const n = this.game.gameNumber;
-    const level = difficultyOf(n);
-    el.textContent = n > 0 ? `#${n}${level ? ' ' + DIFFICULTY_LABEL[level] : ''}` : '';
-  }
-
-  private _undo(): void {
-    // 자동 완료 중 undo는 다음 tick이 즉시 같은 수를 재실행해 무효화되므로 차단
-    if (this._autoCompleting) return;
-    // 승리 애니메이션 중 undo는 타이머/저장/오버레이와 상태가 어긋나므로 play 상태에서만 허용
-    if (this.game.state !== 'play') return;
-    if (!this.game.canUndo) return;
-    this.game.undo();
-    // 드래그 중이던 카드는 되돌리기 전 보드 기준이라, 그대로 놓으면 보이던 것과 다른 카드가 옮겨질 수 있다
-    this.input.clearSelection();
-    this.sound.play('card_flip');
+  /** 수를 두고, 두기 전의 자리(before)에서 새 자리로 카드를 날린다. */
+  private _after(before: Spots, opts: LaunchOptions): void {
+    this.renderer.fly(before, this.game, opts);
     this._updateUI();
     this._scheduleSave();
+    if (this.game.state === 'win') this._onWin();
+    else if (opts.style === 'slam') this._maybeAutoComplete();
   }
 
-  private _togglePause(): void {
-    if (this._restartPending) return;
-    if (this.game.state === 'idle' || this.game.state === 'win' || this.game.state === 'lost') return;
-
-    if (this.game.state === 'play') {
-      this.game.pause();
-      this._updateUI();
-      this._stopTimer();
-      this.pauseOverlay.classList.remove('hidden');
-      this.elPauseBtn.textContent = '▶ 계속';
-      // 일시정지 시 즉시 저장
-      const snap = this.game.serialize(this.elapsed);
-      this.storage.save(snap);
-    } else if (this.game.state === 'pause') {
-      this.game.resume();
-      this._updateUI();
-      this._startTimer();
-      this.pauseOverlay.classList.add('hidden');
-      this.elPauseBtn.textContent = '⏸ 일시정지';
-    }
+  /** 파운데이션에 놓이면 1, K 로 한 무늬가 끝나면 2. */
+  private _strengthOf(to: DeckIndex): Strength {
+    if (to > DeckIndex.Found4) return 0;
+    return this.game.getDeck(to).top()?.number === CardNumber.King ? 2 : 1;
   }
 
   private _handleMove(from: DeckIndex, to: DeckIndex, count: number): boolean {
-    if (this._autoCompleting) return false; // 자동 완료 중 입력 차단
-
-    // 이동 가능 장수 초과 시 자르지 않고 실패 처리 (부분 이동으로 인한 의도 불일치 방지)
-    const ok = this.game.moveCard(from, to, count);
-    if (ok) {
-      this.sound.play('card_place');
-      this._updateUI();
-      this._scheduleSave(); // 이동 후 자동저장
-      if (this.game.state === 'win') this._onWin();
-      else this._maybeAutoComplete();
-    } else {
-      this.sound.play('invalid');
-    }
-    return ok;
+    if (this._autoTimer) return false;                   // 자동 올리기가 도는 중
+    const before = this.renderer.spots(this.game, this.input.getDragState());
+    // 옮길 수 있는 장수를 넘으면 잘라서 옮기지 않고 거절한다: 뜻하지 않은 카드가 움직이지 않게.
+    if (!this.game.moveCard(from, to, count)) { this.sound.play('error', 1, 0.6); return false; }
+    this._after(before, { style: 'slam', strength: this._strengthOf(to), gap: 34 });
+    return true;
   }
 
   private _handleAutoMove(from: DeckIndex): void {
-    if (this._autoCompleting) return; // 자동 완료 중 입력 차단
+    if (this.game.state !== 'play' || this._autoTimer) return;
+    const before = this.renderer.spots(this.game);
+    const top = this.game.getDeck(from).top();
+    if (this.game.autoMoveToFoundation(from) === null || !top) return;
+    this._after(before, { style: 'slam', strength: top.number === CardNumber.King ? 2 : 1 });
+  }
 
-    const result = this.game.autoMoveToFoundation(from);
-    if (result !== null) {
-      this.sound.play('card_place');
-      this._updateUI();
-      this._scheduleSave();
-      if (this.game.state === 'win') this._onWin();
-      else this._maybeAutoComplete();
+  /** 받아 줄 곳이 없으면 제자리로 미끄러져 돌아간다. */
+  private _dropBack(drag: DragState, over: DeckIndex | null): void {
+    this.renderer.flyHome(drag, this.game);
+    const L = this.renderer.getLayout();
+    const r = this.renderer.getCardRect(drag.fromDeck, Math.max(0, this.game.getDeck(drag.fromDeck).size() - drag.cards.length), this.game);
+    const far = Math.hypot(drag.x - drag.offsetX - r.x, drag.y - drag.offsetY - r.y) > L.cardW * 0.5;
+    if (far) this.sound.play('back');
+    // 규칙에는 맞는데 빈 자리가 모자란 것이면 몇 장까지 되는지 알려 준다: 프리셀에서 가장 헷갈리는 곳이다.
+    if (over === null || over === drag.fromDeck) return;
+    const deck = this.game.getDeck(over);
+    if (!(deck instanceof TableauDeck) || !deck.canAccept(drag.cards[0])) return;
+    // 놓을 곳이 빈 줄이면 그 줄은 세지 않는다.
+    const max = this.game.maxMovableCount(this.game.emptyFreeCellCount(), this.game.emptyTableauCount(over));
+    if (drag.cards.length > max) {
+      this.ui.toast(`빈 자리가 모자라요. 지금은 ${max}장까지 옮길 수 있어요.`, 'bohee_tip', 2600);
     }
   }
 
-  // ── 자동 완료 ───────────────────────────────────────────────────────────
+  private _undo(): void {
+    if (this.game.state !== 'play' || this._ending || this._autoTimer || !this.game.canUndo) return;
+    // 끌던 카드는 되돌리기 전의 판이 기준이라, 그대로 놓으면 보이던 것과 다른 카드가 옮겨질 수 있다.
+    this.input.clearSelection();
+    const before = this.renderer.spots(this.game);
+    this.game.undo();
+    this.sound.play('back');
+    this._after(before, { style: 'glide' });
+  }
 
-  /** 남은 카드를 모두 Foundation으로 올릴 수 있는 상태면 자동 완료 시작 */
+  // ── 자동 올리기: 한 장씩 탁, 탁 ───────────────────────────────────────────
+
+  /** 남은 카드를 모두 올릴 수 있게 되면 저절로 끝까지 올린다. */
   private _maybeAutoComplete(): void {
-    if (this._autoCompleting) return;
-    if (this.game.state !== 'play') return;
-    if (!this.game.canAutoComplete()) return;
-    this._startAutoComplete();
+    if (this._autoTimer || this.game.state !== 'play' || !this.game.canAutoComplete()) return;
+    this._autoCount = 0;
+    this._autoTimer = window.setTimeout(() => this._autoStep(), AUTO_STEP_MS);
+    this._updateUI();
   }
 
-  /**
-   * 수동 자동 올리기 (버튼 / A 키): 지금 올릴 수 있는 카드를 연쇄까지 모두 Foundation으로 올린다.
-   * 판을 끝낼 수 없는 상태여도 동작하며, 더 올릴 카드가 없으면 멈춘다.
-   */
-  private _requestAutoComplete(): void {
-    if (this._autoCompleting) return;
-    if (this.game.state !== 'play') return;
-    if (this.renderer.isFailAnimating) return; // 다시 하기 이펙트 중
-    if (!this.game.hasFoundationMove()) {
-      this.sound.play('invalid');
-      return;
+  /** 단추와 A 글쇠: 판을 끝낼 수 없어도, 지금 올릴 수 있는 카드를 이어지는 것까지 모두 올린다. */
+  private _autoComplete(): void {
+    if (this.game.state !== 'play' || this._ending || this._autoTimer) return;
+    if (!this.game.hasFoundationMove()) { this.ui.toast('지금 올릴 수 있는 카드가 없어요.'); return; }
+    this._autoCount = 0;
+    this._autoStep();
+  }
+
+  private _autoStep(): void {
+    this._autoTimer = 0;
+    const before = this.renderer.spots(this.game);
+    // 어느 칸이 늘었는지로 세기를 정한다.
+    const sizes = [0, 1, 2, 3].map(i => this.game.getDeck(i as DeckIndex).size());
+    if (this.game.autoMoveOne() === null) { this._updateUI(); return; }
+    const to = [0, 1, 2, 3].find(i => this.game.getDeck(i as DeckIndex).size() > sizes[i]) ?? 0;
+    this._autoCount++;
+    // 다음 걸음을 먼저 예약해 두어야 _after 의 단추 상태가 "도는 중"으로 맞는다.
+    if (this.game.state === 'play' && this.game.hasFoundationMove()) {
+      this._autoTimer = window.setTimeout(() => this._autoStep(), this.settings.fx ? AUTO_STEP_MS : 0);
     }
-    this._startAutoComplete(true);
+    this._after(before, { style: 'slam', strength: this._strengthOf(to as DeckIndex) });
   }
 
-  /**
-   * 한 장씩 애니메이션처럼 Foundation으로 이동시킨다. 더 올릴 카드가 없거나 승리하면 종료.
-   * @param immediate 첫 장을 지연 없이 바로 올릴지 (수동 요청 시 즉시 반응)
-   */
-  private _startAutoComplete(immediate = false): void {
-    this._autoCompleting = true;
-    const tick = (): void => {
-      this._autoCompleteTimer = 0;
-      if (this.game.autoMoveOne() === null) {
-        // 더 올릴 카드 없음 (또는 일시정지 등으로 중단) — 여기까지의 진행을 저장
-        this._stopAutoComplete();
-        this._scheduleSave();
-        return;
-      }
-
-      this.sound.play('card_place');
-      this._updateUI();
-      if (this.game.isWin()) {
-        this._stopAutoComplete();
-        this._onWin();
-        return;
-      }
-      this._autoCompleteTimer = window.setTimeout(tick, 120);
-    };
-    if (immediate) tick();
-    else this._autoCompleteTimer = window.setTimeout(tick, 120);
+  private _stopAuto(): void {
+    clearTimeout(this._autoTimer);
+    this._autoTimer = 0;
+    this._autoCount = 0;
   }
 
-  private _stopAutoComplete(): void {
-    const wasRunning = this._autoCompleting;
-    this._autoCompleting = false;
-    if (this._autoCompleteTimer) {
-      clearTimeout(this._autoCompleteTimer);
-      this._autoCompleteTimer = 0;
+  // ── 닿는 순간 ───────────────────────────────────────────────────────────
+
+  private _onLand(f: Flight): void {
+    if (f.style === 'deal') { this.sound.play('deal', 0.94 + Math.random() * 0.12, 0.6); return; }
+    if (f.style !== 'slam') return;
+    const s = f.last ? f.strength : 0;
+    // 자동 올리기가 이어지는 동안에는 멈칫하지 않고, 소리가 한 장마다 조금씩 높아진다.
+    const run = this._autoCount > 1;
+    this.renderer.impact({ ...f, strength: s }, !run);
+    if (s === 0) this.sound.play(f.last ? 'place1' : 'place2');
+    else if (s === 1) this.sound.play(run ? 'slap2' : 'slap', run ? Math.min(1.5, 0.95 + this._autoCount * 0.02) : 1);
+    else {
+      this.sound.play('slam');
+      // 마지막 무늬면 곧 승리의 도장이 찍힌다: 그림은 한 번에 하나.
+      if (this.game.state !== 'win') this._suitDone(f);
     }
-    if (wasRunning) this._updateUI(); // 버튼 활성 상태 복구
+    if (this.settings.vibrate && f.last) navigator.vibrate?.(buzzMs(s));
   }
+
+  private _suitDone(f: Flight): void {
+    this.sound.play('finish', 1, 0.8);
+    if (!this.settings.fx) return;
+    const L = this.renderer.getLayout(), size = Math.min(L.cardW * 3.4, 420);
+    // 화면 밖으로 잘리지 않게 안쪽으로 민다.
+    const x = Math.min(L.W - size / 2, Math.max(size / 2, f.x1 + L.cardW / 2));
+    this.ui.stamp('star', x, Math.max(size / 2, f.y1 + L.cardH / 2), size, 1300);
+  }
+
+  // ── 끝 ──────────────────────────────────────────────────────────────────
 
   private _onWin(): void {
     this._stopTimer();
-    this.storage.clear(); // 게임 완료 → 저장 데이터 삭제
-    this.sound.play('win');
-    this.renderer.startWinEffect(this.game);
-
-    this.elWinMoves.textContent = String(this.game.moveCount);
-    this.elWinTime.textContent  = this._formatTime(this.elapsed);
-
-    // 승리 애니메이션이 끝난 뒤 결과 오버레이 표시 (안전장치로 최대 12초 대기)
-    const startedAt = Date.now();
-    const showWhenDone = () => {
-      if (!this.renderer.isAnimating || Date.now() - startedAt > 12000) {
-        this._winOverlayTimer = 0;
-        this.winOverlay.classList.remove('hidden');
-      } else {
-        this._winOverlayTimer = window.setTimeout(showWhenDone, 250);
-      }
+    this._stopAuto();
+    this._forgetSave();
+    this._ending = true;
+    const round = this._round;
+    const later = (ms: number, run: () => void): void => {
+      window.setTimeout(() => { if (round === this._round) run(); }, ms);
     };
-    this._winOverlayTimer = window.setTimeout(showWhenDone, 1500);
+    const show = (done: () => void): void => this.renderer.whenLanded(() => {
+      this.sound.play('win');
+      const L = this.renderer.getLayout();
+      if (this.settings.fx) this.ui.stamp('suits', L.W / 2, L.H * 0.55, Math.min(L.W, L.H) * 0.8, WIN_STAMP_MS);
+      later(this.settings.fx ? WIN_STAMP_MS * 0.55 : 0, () => {
+        this.renderer.startWinEffect(this.game, () => later(200, done));
+        this._draw();
+      });
+    });
+    this._finish(WIN_CAP_MS, show, () => this._unlessExiting(() => this._showResult(true)));
   }
 
-  /** 예약된 승리 오버레이 표시 타이머 취소 (승리 직후 새 게임 시작 시 누출 방지) */
-  private _cancelWinOverlayTimer(): void {
-    if (this._winOverlayTimer) {
-      clearTimeout(this._winOverlayTimer);
-      this._winOverlayTimer = 0;
-    }
+  /** 패배(포기) 이펙트 */
+  private _onFail(): void {
+    this.ui.close();
+    this._stopTimer();
+    this._forgetSave();
+    this.input.clearSelection();
+    this.game.giveUp();
+    this._ending = true;
+    this.sound.play('lose');
+    this._finish(FAIL_CAP_MS, done => this.renderer.startFailEffect(this.game, done),
+      () => this._unlessExiting(() => this._showResult(false)));
+    this._updateUI();
+  }
+
+  private _showResult(won: boolean): void {
+    this._ending = false;
+    const back = (): void => this._showResult(won);
+    this.ui.result({
+      won, game: this._gameInfoText(), moves: this.game.moveCount, time: this._formatTime(this.elapsed),
+      next:  () => this._newGame(),
+      again: this.game.canRestart ? () => this._restartSameDeal() : null,
+      pick:  () => this._requestNewGame(back),
+      exit:  () => this._askExit(back),
+    });
+    this._showingResult = back;
   }
 
   // ── UI 업데이트 ─────────────────────────────────────────────────────────
 
   private _updateUI(): void {
     this.elMoves.textContent = String(this.game.moveCount);
-    // 되돌리기는 진행 중(play)일 때만 동작한다 — 일시정지·다시 하기 이펙트 중에도 꺼 둔다
-    this.elUndoBtn.disabled  = !this.game.canUndo || this.game.state !== 'play';
-    // 지금 눌러도 아무 일도 일어나지 않는 버튼은 꺼 둔다
-    const state   = this.game.state;
-    const ongoing = (state === 'play' || state === 'pause') && !this._restartPending;
-    this.elGiveUpBtn.disabled  = !ongoing;
-    this.elPauseBtn.disabled   = !ongoing;
-    this.elRestartBtn.disabled = !((ongoing || state === 'lost') && this.game.canRestart);
-    this.elAutoBtn.disabled   = this._autoCompleting || !this.game.hasFoundationMove();
-  }
-
-  private _hideAllOverlays(): void {
-    this.startOverlay.classList.add('hidden');
-    this.pauseOverlay.classList.add('hidden');
-    this.winOverlay.classList.add('hidden');
-    this.failOverlay.classList.add('hidden');
-    this.helpOverlay.classList.add('hidden');
-    this.confirmOverlay.classList.add('hidden');
-    this.gameNumberOverlay.classList.add('hidden');
-  }
-
-  /** F1 또는 닫기 버튼으로 도움말 토글 */
-  private _toggleHelp(): void {
-    const isOpen = !this.helpOverlay.classList.contains('hidden');
-    if (isOpen) {
-      this.helpOverlay.classList.add('hidden');
-      // 도움말을 닫을 때 게임 중이었으면 타이머 재개
-      if (this.game.state === 'play' && this.timerInterval === 0) {
-        this._startTimer();
-      }
-    } else {
-      // 다른 오버레이 위에 도움말 표시 (start/pause/win 상태에서도 열 수 있음)
-      this.helpOverlay.classList.remove('hidden');
-      // 게임 진행 중이면 타이머 일시 정지
-      if (this.game.state === 'play') {
-        this._stopTimer();
-      }
-    }
+    this.elGameInfo.textContent = this._gameInfoText();
+    this.elTimer.textContent = this._formatTime(this.elapsed);
+    // 눌러도 아무 일이 없는 단추는 꺼 둔다.
+    const on = this._playing() && !this._ending;
+    this.elUndo.disabled    = !on || !!this._autoTimer || !this.game.canUndo;
+    this.elAuto.disabled    = !on || !!this._autoTimer || !this.game.hasFoundationMove();
+    this.elRestart.disabled = !on || !this.game.canRestart;
+    this.elPause.disabled   = !on;
+    this._draw();
   }
 
   // ── 타이머 ─────────────────────────────────────────────────────────────
 
   private _startTimer(): void {
-    this._stopTimer(); // 기존 interval 정리 (중복 호출 시 interval 누수 방지)
+    this._stopTimer();
     this.startTime = Date.now() - this.elapsed * 1000;
     this.timerInterval = window.setInterval(() => {
       this.elapsed = (Date.now() - this.startTime) / 1000;
@@ -917,21 +665,16 @@ class GameController {
     }, 1000);
   }
 
-  /**
-   * 타이머가 도는 중이면 elapsed 를 지금 시각 기준으로 맞춘다.
-   * (화면은 1초마다만 갱신되므로, 저장하거나 멈추기 직전에 불러 1초 미만의 오차를 없앤다)
-   */
-  private _syncElapsed(): void {
-    if (this.timerInterval) this.elapsed = (Date.now() - this.startTime) / 1000;
+  private _stopTimer(): void {
+    if (!this.timerInterval) return;
+    this._syncElapsed();
+    clearInterval(this.timerInterval);
+    this.timerInterval = 0;
   }
 
-  private _stopTimer(): void {
-    if (this.timerInterval) {
-      // 마지막 1초 갱신 이후 흐른 시간까지 반영 (안 하면 멈출 때마다 1초 미만이 버려진다)
-      this._syncElapsed();
-      clearInterval(this.timerInterval);
-      this.timerInterval = 0;
-    }
+  /** 화면의 시간은 1초마다 바뀌지만, 저장과 결과에는 지금 이 순간까지 센다. */
+  private _syncElapsed(): void {
+    if (this.timerInterval) this.elapsed = (Date.now() - this.startTime) / 1000;
   }
 
   private _formatTime(sec: number): string {
@@ -940,16 +683,15 @@ class GameController {
     return `${m}:${String(s).padStart(2, '0')}`;
   }
 
-  // ── 렌더 루프 ───────────────────────────────────────────────────────────
+  // ── 그리기: 바뀐 것이 있을 때만 ────────────────────────────────────────
 
-  private _loop(): void {
-    const step = () => {
-      if (this.game.state !== 'idle') {
-        this.renderer.render(this.game, this.input.getDragState(), this.elapsed, this.input.getKeyboardState());
-      }
-      requestAnimationFrame(step);
-    };
-    requestAnimationFrame(step);
+  private _draw(): void {
+    if (this._frame) return;
+    this._frame = requestAnimationFrame(() => { this._frame = 0; this._drawNow(); });
+  }
+
+  private _drawNow(): void {
+    if (this.renderer.render(this.game, this.input.getDragState(), this.input.getKeyboardState())) this._draw();
   }
 }
 

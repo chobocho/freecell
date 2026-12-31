@@ -13,6 +13,9 @@ import { FreecellGame } from '../dist/freecell.js';
 import { InputHandler } from '../dist/input.js';
 import { Renderer } from '../dist/renderer.js';
 
+// 무늬 도형은 브라우저의 것이다. 시험에서는 모양이 필요 없다.
+globalThis.Path2D ??= class { constructor() { return new Proxy(this, { get: () => () => {} }); } };
+
 // ─── suite / test / assert ──────────────────────────────────────────────────
 
 let currentSuite = '';
@@ -49,7 +52,7 @@ export function makeOpen(fig, num) { const c = new Card(fig, num); c.open(); ret
  * DOM 없이 가짜 window/canvas 로 실제 InputHandler + Renderer 를 구동하는 환경.
  * key(code, key, mods) / touch(type, touches) 로 이벤트를 보내고, 콜백 호출은 calls 에 기록된다.
  */
-export function makeInputEnv(gameNumber = 1) {
+export function makeInputEnv(gameNumber = 1, opts = {}) {
   const winL = {}, canL = {};
   globalThis.HTMLInputElement    = globalThis.HTMLInputElement    ?? class {};
   globalThis.HTMLTextAreaElement = globalThis.HTMLTextAreaElement ?? class {};
@@ -59,7 +62,7 @@ export function makeInputEnv(gameNumber = 1) {
   };
   const canvas = {
     clientWidth: 800, clientHeight: 600, width: 0, height: 0,
-    getContext: () => ({ scale() {} }),
+    getContext: () => ({ setTransform() {} }),
     addEventListener: (type, fn) => { canL[type] = fn; },
     getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 600 }),
     classList: { add() {}, remove() {} },
@@ -77,8 +80,12 @@ export function makeInputEnv(gameNumber = 1) {
     onMoveCard: (from, to, count) => { calls.push(`move:${from}:${to}:${count}`); return true; },
     onAutoMove: (from) => calls.push(`auto:${from}`),
     onAutoComplete: () => calls.push('autoComplete'),
-    isHelpOpen: () => false,
-    isModalBlocking: () => false,
+    onDropBack: (_drag, over) => calls.push(`back:${over}`),
+    onInvalid:  () => calls.push('invalid'),
+    onChange:   () => {},
+    canGrab:    () => opts.canGrab ?? true,
+    isBlocked:  () => opts.blocked ?? false,
+    onEscapeModal: () => { calls.push('escapeModal'); return true; },
   });
   const key = (code, k, mods = {}) => winL.keydown({
     code, key: k, ctrlKey: false, metaKey: false, altKey: false,

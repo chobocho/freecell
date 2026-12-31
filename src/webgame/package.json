@@ -1,0 +1,16 @@
+{
+  "name": "freecell-web",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "웹 프리셀. 배포는 build.sh 가 만드는 release/index.html 한 파일이다.",
+  "scripts": {
+    "build": "bash ../../build.sh",
+    "test": "tsc -p tsconfig.json && node --test tests/*.test.mjs",
+    "e2e": "node tests/e2e/run.cjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "6.0.3"
+  }
+}

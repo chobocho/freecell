@@ -279,5 +279,21 @@
      AAB의 versionCode 18 / targetSdk 37 확인. 다른 기기와 이전 Android 버전에서는 확인하지 않았습니다.</p>
 </div>
 
+<div class="entry">
+  <h2>웹게임 2.0.0: 솔리테어의 화면·소리·손맛 옮기기, 안드로이드 빌드 스크립트</h2>
+  <p class="date">2026-12-31</p>
+  <ul>
+    <li>웹 솔리테어 2.3.1에 넣은 것을 웹 프리셀에 모두 옮겼습니다: 카드 앞면 3가지, 배경 2가지, 날아가 놓이는 카드와 효과, 효과음과 음악,
+        말풍선 도움말과 묻는 창, 설정, 뒤로 가기에서 묻기. 규칙·게임 번호·난이도·저장한 판·단축키는 그대로입니다.</li>
+    <li><code>build.sh</code>: 뿌리에서 <code>release/index.html</code> 한 파일을 만듭니다(0.23MB → 3.2MB).</li>
+    <li><code>build-android.sh</code> / <code>build-android.bat</code>: 웹 게임 최신본 만들기 → 앱에 넣기 → 그레이들 빌드 → <code>output/</code>으로 복사를 한 번에 합니다.
+        앱의 코드와 앱에 든 게임은 이번에 바꾸지 않았습니다. 스크립트를 돌리면 새 게임이 들어갑니다.</li>
+  </ul>
+  <p>검증: 단위 시험 252/252, Chromium에서 끝까지 두어 이기기·터치·설정·뒤로 가기, 화면 크기 11가지.
+     안드로이드 스크립트는 리눅스에서 돌려 APK와 AAB를 만들고, 안에 든 게임이 배포본과 같은 것을 확인했습니다(저장소에는 넣지 않음).
+     그때 이 환경의 린트(<code>lintVitalRelease</code>)가 바꾸기 전 코드에서도 <code>MainActivity must extend android.app.Activity</code>로 멈춰 <code>--no-lint</code>로 건너뛰었고, 원인은 찾지 못했습니다.
+     진짜 전화기, 귀로 들은 소리, Windows의 .bat, 서명한 배포는 확인하지 못했습니다. 자세한 것은 <code>src/webgame/history.md</code>에 있습니다.</p>
+</div>
+
 </body>
 </html>

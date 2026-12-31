@@ -1,68 +1,49 @@
 @echo off
-setlocal EnableDelayedExpansion
-
-echo =========================================
-echo  FreeCell Web - Single-File Release Build
-echo =========================================
-echo.
-
+setlocal
+rem build.bat - makes release\index.html in the repository root (same steps as build.sh).
+rem   build.bat          check and pack
+rem   build.bat --test   also run the unit tests
 cd /d "%~dp0"
+set "OUT_DIR=%~dp0..\..\release"
+set "TMP_DIR=%TEMP%\freecell_%RANDOM%%RANDOM%"
 
-set RELEASE_DIR=release
-set TMP_BUNDLE=%TEMP%\freecell_bundle_%RANDOM%.js
+where node >nul 2>nul
+if errorlevel 1 (
+    echo Node.js is required: https://nodejs.org
+    goto :fail
+)
+if not exist "node_modules\.bin\esbuild.cmd" (
+    echo [setup] Installing build tools
+    call npm ci --no-fund --no-audit
+    if errorlevel 1 goto :fail
+)
+mkdir "%TMP_DIR%"
 
-:: esbuild command. Default downloads esbuild through npx on first use (needs
-:: network once; cached afterwards). Set ESBUILD before running to override,
-:: e.g.  set ESBUILD=npx --no-install esbuild
-if not defined ESBUILD set ESBUILD=npx --yes esbuild
+echo [1/3] Type check and dist (tsc)
+call node_modules\.bin\tsc.cmd -p tsconfig.json
+if errorlevel 1 goto :fail
+if "%~1"=="--test" (
+    node --test "tests/*.test.mjs"
+    if errorlevel 1 goto :fail
+)
 
-:: Step 1: TypeScript compile (type-check + emit dist\*.js)
-echo [1/4] Compiling TypeScript...
-call tsc
-if errorlevel 1 goto :error
-echo        Done.
+echo [2/3] Bundling (esbuild)
+call node_modules\.bin\esbuild.cmd src\main.ts --bundle --minify --format=iife --target=es2020 --charset=utf8 --legal-comments=none --log-level=warning "--outfile=%TMP_DIR%\game.js"
+if errorlevel 1 goto :fail
 
-:: Step 2: Bundle all modules into one IIFE.
-::         esbuild follows the imports from dist\main.js, so module order and
-::         import/export removal need no manual list.
-echo [2/4] Bundling JS (esbuild)...
-call %ESBUILD% dist\main.js --bundle --format=iife --target=es2020 --charset=utf8 --log-level=warning --outfile="%TMP_BUNDLE%"
-if errorlevel 1 goto :error
-echo        Done.
-
-:: Step 3: Clean release folder
-echo [3/4] Cleaning release folder...
-if exist "%RELEASE_DIR%" rmdir /S /Q "%RELEASE_DIR%"
-mkdir "%RELEASE_DIR%"
-echo        Done.
-
-:: Step 4: Inline everything into a single self-contained index.html
-::         - CSS  -> inlined ^<style^>
-::         - JS   -> the IIFE bundle in one ^<script^>
-::         - IMG  -> every img\*.png embedded as base64 data URI
-::         (sounds are generated at runtime via Web Audio API, no files needed)
-echo [4/4] Inlining into single index.html...
-call node bundle.js "%TMP_BUNDLE%"
-if errorlevel 1 goto :error
-del "%TMP_BUNDLE%" >nul 2>nul
-echo        Done.
-echo.
-
-echo =========================================
-echo  Build complete: %CD%\%RELEASE_DIR%\index.html
-echo  - Single self-contained file (open directly in a browser)
-echo =========================================
-echo.
-
-pause
-endlocal
+echo [3/3] Packing into one file
+node tools\pack-release.cjs "%TMP_DIR%\game.js" "%TMP_DIR%\index.html" --ascii
+if errorlevel 1 goto :fail
+if not exist "%OUT_DIR%" mkdir "%OUT_DIR%"
+move /y "%TMP_DIR%\index.html" "%OUT_DIR%\index.html" >nul
+if errorlevel 1 goto :fail
+rmdir /s /q "%TMP_DIR%"
+echo Done: release\index.html
+if not defined NO_PAUSE pause
 exit /b 0
 
-:error
-if exist "%TMP_BUNDLE%" del "%TMP_BUNDLE%" >nul 2>nul
-echo.
-echo BUILD FAILED.
-echo.
-pause
-endlocal
+:fail
+if exist "%TMP_DIR%" rmdir /s /q "%TMP_DIR%"
+echo Build failed.
+if not defined NO_PAUSE pause
 exit /b 1
