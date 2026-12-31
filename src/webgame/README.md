@@ -14,7 +14,7 @@ Android FreeCell 게임을 HTML5 Canvas + TypeScript로 포팅한 웹 버전입�
 - **반응형 레이아웃** — Galaxy Z Fold 7 접힘(≈360px)부터 데스크톱까지 대응
 - **멀티 입력** — 마우스 드래그앤드롭 / 터치 드래그앤드롭 / 키보드 전용 플레이. 카드는 손가락이 아니라 카드가 겹친 자리에 놓임
 - **손맛** — 카드가 날아가 놓이고, 올릴 때 튀는 빛과 소리, 무늬 하나를 다 올리면 큰 효과. 이펙트·진동은 설정에서 끔
-- **시작 로고** — 켤 때 약 2초. 아무 데나 누르거나 글쇠를 누르면 넘어감. 설정에서 끌 수 있음
+- **시작 로고** — 켤 때 약 2초. 밑에 버전이 보임. 아무 데나 누르거나 글쇠를 누르면 넘어감. 설정에서 끌 수 있음
 - **꾸미기** — 카드 앞면 3가지(큰 숫자 / 그림 / 클래식), 배경 2가지(초록 / 파란 펠트)
 - **말풍선 도움말** — 지희가 묻고 보희가 답하는 10쪽. 적힌 수와 ○/✕ 예시는 시험이 진짜 규칙과 견줌
 - **뒤로 가기** — 열린 창부터 닫고, 닫을 것이 없으면 나갈지 물음
@@ -47,7 +47,16 @@ Android FreeCell 게임을 HTML5 Canvas + TypeScript로 포팅한 웹 버전입�
 ./build-android.sh --all       # 둘 다        (Windows: build-android.bat)
 ```
 
-웹 게임 최신본 만들기 → `src/cardgame/app/src/main/assets/index.html`에 넣기 → 그레이들 빌드 → `output/`으로 복사를 한 번에 합니다.
+앱을 빌드하면 그레이들이 `src/cardgame/sync_html.sh`를 불러 `git pull --ff-only` → `build.sh --test` → `src/cardgame/app/src/main/assets/index.html`에 넣기를 먼저 합니다. 안드로이드 스튜디오나 `gradlew`로 바로 빌드해도 같습니다.
+받기나 시험에 실패하면 옛 게임이 든 앱을 만들지 않고 멈춥니다. 원격과 갈라졌거나 고치던 파일이 겹칠 때도 그렇습니다. Windows에서는 Git for Windows의 bash가 필요합니다.
+
+| 그레이들 | build-android | 하는 일 |
+|---|---|---|
+| `-PnoPull` | `--no-pull` | 받지 않고 이 PC의 소스 그대로 만듦 (푸시하기 전, 인터넷이 없을 때) |
+| `-PnoTest` | `--no-test` | 웹 게임의 단위 시험을 건너뜀 |
+| `-PnoSync` | `--no-web` | 지금 앱에 들어 있는 게임을 그대로 씀 |
+
+스크립트는 빌드한 다음 결과물을 `output/`에 모읍니다.
 가져오기 전에 APK·AAB 안의 게임이 방금 만든 것과 같은지 확인합니다. JDK 17~21과 안드로이드 SDK(platform 37.1, build-tools 37.0.0)가 필요합니다.
 JDK는 `JAVA_HOME`과 안드로이드 스튜디오의 것에서, SDK는 `local.properties`와 `ANDROID_HOME`에서 찾습니다. 서명 키는 다루지 않습니다.
 AAB 빌드가 `lintVitalRelease`의 `MainActivity must extend android.app.Activity`에서 멈추면 코드가 아니라 SDK와 린트가 어긋난 것입니다. `--no-lint`로 건너뜁니다.
@@ -62,6 +71,7 @@ AAB 빌드가 `lintVitalRelease`의 `MainActivity must extend android.app.Activi
 npm ci && npx tsc && node --test tests/*.test.mjs   # 단위 시험
 node tests/e2e/run.cjs [찍을 폴더]                    # 진짜 브라우저로 두어 이기기 (Playwright 필요)
 node tests/e2e/logo.cjs                               # 시작 로고
+node tests/e2e/pause.cjs                              # 멈춘 동안 판 흐리기
 node tests/e2e/shots.cjs <찍을 폴더>                  # 화면 크기 11가지 찍기
 node tests/e2e/back.cjs                              # 뒤로 가기 (Xvfb, xdotool 필요)
 ```
@@ -98,7 +108,7 @@ python3 -m http.server 8080
 | `Z` | 되돌리기 (Undo) |
 | `A` | 자동 올리기 (올릴 수 있는 카드를 모두 Foundation으로) |
 | `N` | 새 게임 |
-| `Space` / `Esc` | 일시정지 / 재개 |
+| `Space` / `Esc` | 일시정지 / 재개 (시계가 멈춘 동안에는 판이 흐려짐) |
 | `Ctrl` (누르는 중) | 키 배치 힌트 오버레이 표시 |
 | `F1` | 도움말 |
 
@@ -144,7 +154,7 @@ webgame/
 │   └── main.ts       # GameController (통합)
 ├── scripts/
 │   ├── gen-levels.mjs  # 난이도 표 생성 (tsc && node scripts/gen-levels.mjs)
-│   └── gen-icon.mjs    # 파비콘 img/icon.png 생성 (node scripts/gen-icon.mjs)
+│   └── gen-icon.py     # 파비콘과 안드로이드 앱 아이콘 생성, 원화는 icon-src.jpg (python scripts/gen-icon.py)
 ├── asset/            # 그림, 소리, 글꼴
 ├── dist/             # 컴파일된 JS (tsc 출력)
 ├── css/style.css
@@ -152,7 +162,7 @@ webgame/
 ├── index.html
 ├── build.sh / build.bat  # 릴리스 빌드 (tsc → esbuild → pack-release.cjs)
 ├── tools/            # pack-release.cjs (한 파일로 조립), sync-assets.sh (에셋 가져오기)
-├── tests/            # Node.js 유닛 테스트 (257개, node --test)와 e2e/ (진짜 브라우저)
+├── tests/            # Node.js 유닛 테스트 (260개, node --test)와 e2e/ (진짜 브라우저)
 │   ├── helpers.mjs         # 공용 도우미 (suite/test/assert, 가짜 입력 환경)
 │   ├── deck.test.mjs       # 카드, 덱
 │   ├── game.test.mjs       # 게임 규칙 (이동, 되돌리기, 승리, 자동 이동)

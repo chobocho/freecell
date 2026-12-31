@@ -194,6 +194,42 @@ test('일시정지/재개가 정상 동작', () => {
   assertEqual(clocks(), 1, '재개');
 });
 
+test('시계가 멈춘 동안에는 판이 흐려지고, 이어서 두면 다시 보임', () => {
+  const veiled = () => el('game-canvas').classList.contains('veiled');
+  newGame(1);
+  assert(!veiled(), '두는 중');
+  for (const [name, show] of [['일시정지', pause], ['설정', () => el('btn-settings').click()], ['도움말', () => key('F1')],
+    ['새 게임', () => el('btn-new').click()], ['다시 하기', () => el('btn-restart').click()], ['나가기', () => el('btn-exit').click()]]) {
+    show();
+    assert(open() && clocks() === 0 && veiled(), `${name}: 창이 뜨면 흐려짐`);
+    for (const fn of heard.keydown) fn({ code: 'Escape', key: 'Escape', ctrlKey: false, metaKey: false, altKey: false, target: null, preventDefault: noop });
+    assert(!open() && clocks() === 1 && !veiled(), `${name}: 닫으면 보임`);
+  }
+});
+
+test('다시 하기와 포기의 연출, 결과 창에서는 판이 보임', () => {
+  const veiled = () => el('game-canvas').classList.contains('veiled');
+  newGame(1); restart();
+  assert(!veiled(), '다시 하기의 연출');
+  advance(5000);
+  assert(!veiled() && clocks() === 1, '다시 시작한 판');
+  giveUp();
+  assert(!veiled(), '포기의 연출');
+  advance(5000);
+  assert(open() && !veiled(), '결과 창');
+  press('새 게임');
+  assert(!veiled(), '다음 판');
+});
+
+test('나가기는 "종료"라고 묻는다: "닫기"는 창만 닫는 말로 읽힐 수 있다', () => {
+  newGame(1);
+  el('btn-exit').click();
+  assert(panel.textContent.includes('게임을 종료할까요?') && !panel.textContent.includes('닫'), panel.textContent);
+  assert(panel.querySelectorAll('button').some(b => b.textContent === '종료'), '종료 단추');
+  press('계속하기');
+  assertEqual(clocks(), 1, '이어서 둔다');
+});
+
 suite('게임 번호 칸');
 
 test('범위 밖·풀 수 없는 번호는 알리고 창에 머문다. Enter 로도 시작한다', () => {

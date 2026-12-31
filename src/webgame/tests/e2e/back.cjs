@@ -14,7 +14,7 @@ run('back e2e', {
     const root = document.getElementById(shown('modal') ? 'panel' : shown('start-overlay') ? 'start-overlay' : 'app');
     const text = root.textContent, toast = document.getElementById('toast');
     const where = !shown('modal') ? (shown('start-overlay') ? 'start' : 'board')
-      : text.includes('게임을 닫을까요') ? 'exit' : root.querySelector('.result') ? 'result' : root.querySelector('.toggles') ? 'settings'
+      : text.includes('게임을 종료할까요') ? 'exit' : root.querySelector('.result') ? 'result' : root.querySelector('.toggles') ? 'settings'
       : root.querySelector('.choices') ? 'look' : root.querySelector('.toc') ? 'toc' : root.querySelector('.pager') ? 'page' : 'ask';
     return {
       at: where, toast: toast.hidden ? '' : toast.textContent,
@@ -31,7 +31,7 @@ run('back e2e', {
   await t.tap('gear'); await t.tap('look'); await t.back(); t.ok(t.at() === 'settings', '꾸미기에서 설정으로');
   await t.back(); t.ok(t.at() === 'start', '손대지 않고 한 번 더: 설정이 닫힌다');
   await t.back(); t.ok(t.at() === 'exit', '손대지 않고 세 번째: 묻는다');
-  await t.leave('닫기');
+  await t.leave('종료');
 
   await t.open(); await t.tap('새 게임'); await t.sleep(1300); t.ok(t.at() === 'board', '판을 시작한다');
   await t.back(); t.ok(t.at() === 'exit', '판에서도 묻는다'); if (dir) await t.shot(path.join(dir, 'exit.png'));
@@ -41,13 +41,13 @@ run('back e2e', {
   await t.tap('gear'); await t.tap('이 판 포기'); await t.tap('포기'); await t.back(); t.ok(t.at() === 'exit', '연출 도중에도 묻는다');
   await t.sleep(5000); t.ok(t.at() === 'exit', '연출이 끝나도 물음이 그대로다'); await t.tap('계속하기'); t.ok(await t.until(() => t.at() === 'result', 2000), '그다음에 결과가 나온다');
   await t.back(); t.ok(t.at() === 'exit', '결과 창에서도 묻는다'); await t.tap('계속하기'); t.ok(t.at() === 'result', '결과로 돌아온다');
-  await t.tap('새 게임'); await t.sleep(1200); await t.back(); await t.leave('닫기');
+  await t.tap('새 게임'); await t.sleep(1200); await t.back(); await t.leave('종료');
 
   // 나갔다 와도 판이 남아 있다
   await t.open(); await t.tap('새 게임'); await t.sleep(1300); await t.reload();
-  await t.tap(/^이어하기/); await t.sleep(300); t.ok(t.at() === 'board', '새로 고친 뒤 이어하기'); await t.back(); t.ok(t.at() === 'exit', '새로 고친 뒤에도 묻는다'); await t.leave('닫기');
+  await t.tap(/^이어하기/); await t.sleep(300); t.ok(t.at() === 'board', '새로 고친 뒤 이어하기'); await t.back(); t.ok(t.at() === 'exit', '새로 고친 뒤에도 묻는다'); await t.leave('종료');
   await t.open(); await t.tap('gear'); await t.trapped();
   // 앞 페이지가 없으면 알린다
-  await t.open('bare'); await t.tap('gear'); await t.back(); await t.back(); await t.tap('닫기'); await t.sleep(300);
-  t.ok(!t.out() && t.at() === 'start' && t.toast() === '뒤로가기를 한 번 더 누르면 닫힙니다.', '앞 페이지가 없으면 한 번 더 누르라고 알린다'); if (dir) await t.shot(path.join(dir, 'stuck.png'));
+  await t.open('bare'); await t.tap('gear'); await t.back(); await t.back(); await t.tap('종료'); await t.sleep(300);
+  t.ok(!t.out() && t.at() === 'start' && t.toast() === '뒤로가기를 한 번 더 누르면 종료됩니다.', '앞 페이지가 없으면 한 번 더 누르라고 알린다'); if (dir) await t.shot(path.join(dir, 'stuck.png'));
 });

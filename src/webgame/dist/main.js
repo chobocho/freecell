@@ -308,6 +308,11 @@ class GameController {
             return;
         this.game.pause();
         this._stopTimer();
+        this._veil();
+    }
+    /** 시계가 멈춘 동안에는 판을 흐린다: 멈춰 두고 수를 궁리할 수 없게. 끝의 연출은 그대로 보인다. */
+    _veil() {
+        this.canvas.classList.toggle('veiled', this.game.state === 'pause' && !this._ending);
     }
     /** 창을 닫고 판을 잇는다. */
     _resume() {
@@ -476,9 +481,9 @@ class GameController {
             else
                 this._resume();
         };
-        this.ui.ask('bohee_think', playing ? '게임을 닫을까요? 하던 판은 저장해 두었어요.' : '게임을 닫을까요?', [
+        this.ui.ask('bohee_think', playing ? '게임을 종료할까요? 하던 판은 저장해 두었어요.' : '게임을 종료할까요?', [
             { label: '계속하기', kind: 'go', run: stay },
-            { label: '닫기', kind: 'stop', run: () => leavePage(() => { stay(); this.ui.toast('뒤로가기를 한 번 더 누르면 닫힙니다.', 'bohee_tip', 3000); }) },
+            { label: '종료', kind: 'stop', run: () => leavePage(() => { stay(); this.ui.toast('뒤로가기를 한 번 더 누르면 종료됩니다.', 'bohee_tip', 3000); }) },
         ], stay);
     }
     /** 연출이 끝난 뒤의 일. 나갈지 묻는 중이면 답을 들은 다음에 한다: 묻는 창이 저절로 바뀌지 않는다. */
@@ -702,6 +707,7 @@ class GameController {
         this.elAuto.disabled = !on || !!this._autoTimer || !this.game.hasFoundationMove();
         this.elRestart.disabled = !on || !this.game.canRestart;
         this.elPause.disabled = !on;
+        this._veil();
         this._draw();
     }
     // ── 타이머 ─────────────────────────────────────────────────────────────

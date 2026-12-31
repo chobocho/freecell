@@ -40,6 +40,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 #canvas-wrapper { grid-area: board; position: relative; min-height: 0; }
 #game-canvas { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
 #game-canvas.dragging { cursor: grabbing; }
+#game-canvas.veiled { filter: blur(max(14px, 3.4vmin)); }                /* 시계가 멈춘 동안: 숫자와 무늬를 읽을 수 없을 만큼 */
 /* 나무 띠: 고스톱의 위아래 띠와 같은 타일과 금줄. 가로 화면에서는 단추와 정보가 한 줄이라 띠도 하나로 깐다(#app::before). */
 #header, #dock, #app::before { background: linear-gradient(rgba(0, 0, 0, .42), rgba(0, 0, 0, .16)), url(../asset/ui/wood.webp) 0 0 / 64px; border: 0 solid rgba(212, 175, 55, .8); }
 #header { border-bottom-width: 1.5px; } #dock { border-top-width: 1.5px; }
@@ -144,13 +145,15 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 
 /* 시작 로고. 바탕은 그림의 바탕색을 그림의 가운데에서 잰 거리대로 옮긴 것이라, 그림의 흐린 가장자리가 그 안에 묻힌다. */
 #splash {
-  --w: min(1000px, 104vw, 125vh); --w: min(1000px, 104vw, 125dvh);        /* 그림의 바깥 5%는 바탕뿐이라 화면보다 조금 커도 된다 */
-  position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; overflow: hidden; cursor: pointer; transition: opacity .25s;
-  background: #09311f radial-gradient(circle at center, #105030 calc(var(--w) * .367), #0e482c calc(var(--w) * .433), #0c4028 calc(var(--w) * .5), #0b3823 calc(var(--w) * .567), #09321f calc(var(--w) * .64));
+  --foot: calc(28px + env(safe-area-inset-bottom));                       /* 버전을 적는 맨 아랫줄. 그림은 그 위의 한가운데에 놓인다 */
+  --w: min(1000px, 104vw, (100vh - var(--foot)) * 1.25); --w: min(1000px, 104vw, (100dvh - var(--foot)) * 1.25);        /* 그림의 바깥 5%는 바탕뿐이라 화면보다 조금 커도 된다 */
+  position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding-bottom: var(--foot); overflow: hidden; cursor: pointer; transition: opacity .25s;
+  background: #09311f radial-gradient(circle at 50% calc(50% - var(--foot) / 2), #105030 calc(var(--w) * .367), #0e482c calc(var(--w) * .433), #0c4028 calc(var(--w) * .5), #0b3823 calc(var(--w) * .567), #09321f calc(var(--w) * .64));
 }
 #splash.out { opacity: 0; }
 /* 떠오르며 아주 조금씩 커진다. 이 애니메이션의 길이가 곧 로고가 머무는 시간이다. 투명도와 크기만 바꾸므로 스크립트를 읽느라 바빠도 끊기지 않는다. */
 #splash img { grid-area: 1 / 1; width: var(--w); max-width: none; height: auto; pointer-events: none; animation: splash 2s both; }
+#splash p { position: absolute; left: 0; right: 0; bottom: calc(8px + env(safe-area-inset-bottom)); text-align: center; font-size: 12px; line-height: 16px; color: rgba(255, 255, 255, .75); pointer-events: none; animation: splash-still 2s both; }
 @keyframes splash { 0% { opacity: 0; transform: scale(.92); animation-timing-function: cubic-bezier(.33, .67, .67, 1); } 20% { opacity: 1; transform: scale(.98); } 100% { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { #splash img { animation-name: splash-still; } }
 @keyframes splash-still { 0% { opacity: 0; } 20%, 100% { opacity: 1; } }

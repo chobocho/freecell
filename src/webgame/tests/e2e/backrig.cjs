@@ -58,8 +58,8 @@ module.exports = async function run(name, o, play) {
       await t.ready();
     },
     async reload() { await page.reload(); await t.ready(); },
-    /** 물음이 떠 있을 때 닫기를 누르면 앞 페이지다. */
-    async leave(tag) { await t.tap(tag); t.ok(await t.until(t.out, 3000), '닫기를 누르면 앞 페이지다'); },
+    /** 물음이 떠 있을 때 종료를 누르면 앞 페이지다. */
+    async leave(tag) { await t.tap(tag); t.ok(await t.until(t.out, 3000), '종료를 누르면 앞 페이지다'); },
     /** 뒤로 → 계속하기 → 뒤로 … 를 되풀이해도 묻는다. */
     async again(ask, stay, n = 5) { for (let i = 1; i <= n && !t.out(); i++) { await t.back(); t.ok(t.at() === ask, `뒤로 → 계속하기 → 뒤로 … ${i}번째에도 묻는다`); await t.tap(stay); } },
     /** 손대지 않고 뒤로가기만 누르면 갇히지 않는다. */

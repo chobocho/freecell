@@ -27,6 +27,22 @@ const URL_ = 'file://' + path.resolve(__dirname, '../../../../release/index.html
       if (t < 1200) { await page.waitForTimeout(600); assert.ok(await up(page), '너무 일찍 걷혔다'); }
       await gone(page); assert.ok(await fresh(page)); assert.deepEqual(errors, []); await ctx.close();
     },
+    async '밑에 버전이 보이고, 그림의 글자와 겹치지 않는다'() {
+      const v = require('../../package.json').version;
+      for (const [width, height] of [[374, 800], [344, 882], [844, 390], [667, 331], [374, 420], [1920, 1080]]) {
+        const { ctx, page } = await open(undefined, { viewport: { width, height } }), at = `${width}x${height}`;
+        const s = await page.evaluate(() => {
+          const img = document.querySelector('#splash img'), p = document.querySelector('#splash p');
+          for (const e of [img, p]) e.getAnimations()[0].currentTime = 1999;                 // 다 커진 때
+          const i = img.getBoundingClientRect(), r = p.getBoundingClientRect(), c = getComputedStyle(p);
+          return { text: p.textContent, opacity: c.opacity, size: parseFloat(c.fontSize), art: i.top + i.height * .92, x: r.left, right: r.right, top: r.top, bottom: r.bottom };
+        });
+        assert.equal(s.text, `chobocho.com · 버전 ${v}`); assert.equal(s.opacity, '1'); assert.ok(s.size >= 12);
+        assert.ok(s.art <= s.top, `${at} 그림과 겹침: ${s.art} > ${s.top}`);                    // 그림의 아래 8%는 바탕뿐이다
+        assert.ok(s.x >= 0 && s.right <= width && s.bottom <= height, `${at} 화면 밖`);
+        await ctx.close();
+      }
+    },
     async '누르면 넘어가고, 밑에 있던 단추는 눌리지 않는다'() {
       for (const touch of [false, true]) {
         const { ctx, page, errors } = await open(undefined, { hasTouch: touch });
