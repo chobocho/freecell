@@ -315,5 +315,87 @@
   <p>검증: 단위 시험 257/257, Chromium에서 로고 시험 7가지·끝까지 두기·뒤로 가기, 화면 크기 11가지. 진짜 전화기는 확인하지 못했습니다.</p>
 </div>
 
+<div class="entry">
+  <h2>로컬·리모트 브랜치 정리</h2>
+  <p class="date">2026-12-31</p>
+  <ul>
+    <li>PR #1~#3으로 모두 병합된 리모트 브랜치 <code>claude/gifted-ride-l1r6z3</code>(마지막 커밋 <code>9542918</code>)를 삭제했습니다.</li>
+    <li>로컬에는 <code>master</code>만 있어 지울 브랜치가 없었습니다.</li>
+  </ul>
+  <p>검증: 삭제 전 master에 병합되지 않은 커밋이 없음을 확인했고, 삭제 후 리모트에는 <code>master</code>만 남았습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>안드로이드 앱: 그레이들 빌드 때 최신 웹 게임을 자동으로 넣기</h2>
+  <p class="date">2026-12-31</p>
+  <ul>
+    <li><code>app/build.gradle</code>: 앱을 빌드하면 <code>preBuild</code> 앞에서 <code>syncGame</code>이 <code>sync_html.sh</code>를 부릅니다. 안드로이드 스튜디오, <code>gradlew</code>, <code>build-android</code> 모두 같습니다.
+        IDE 동기화, clean, 단위 시험에서는 부르지 않습니다.</li>
+    <li><code>src/cardgame/sync_html.sh</code>(새 파일): <code>git pull --ff-only</code> → <code>build.sh --test</code> → <code>release/index.html</code>을 앱의 <code>assets/index.html</code>로 복사. 실패하면 앱 빌드도 멈춥니다.</li>
+    <li>끄는 옵션: <code>-PnoPull</code>(받지 않음), <code>-PnoTest</code>(시험 건너뜀), <code>-PnoSync</code>(싱크 전체를 건너뜀).</li>
+    <li><code>build-android.cjs</code>: 웹 빌드와 복사를 그레이들에 넘기고, 앱 빌드와 <code>output/</code>으로 모으기만 합니다. <code>--no-pull</code>을 더했습니다.</li>
+    <li><code>.gitattributes</code>: <code>dist/</code>를 LF로 고정했습니다. Windows에서 빌드만 해도 바뀐 파일로 보여 <code>git pull</code>이 막힐 수 있던 문제를 막습니다.</li>
+  </ul>
+  <p>검증: Windows의 임시 복제본에서 원격에 새로 올린 게임이 디버그 APK와 릴리스 AAB(린트 포함)에 들어가는 것, 브랜치가 갈라지면 빌드가 멈추는 것을 확인했습니다.
+     안드로이드 스튜디오 화면에서 직접 빌드하거나, 만든 앱을 전화기에서 실행해 보지는 않았습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임 2.2.1: 시작 로고에 버전 표시</h2>
+  <p class="date">2026-12-31</p>
+  <ul>
+    <li>원카드처럼 로고 밑에 <code>chobocho.com · 버전</code>이 나옵니다. 낮은 화면에서도 그림과 겹치지 않습니다.</li>
+    <li><code>index.html</code>에 적힌 버전이 <code>package.json</code>과 다르면 단위 시험이 실패합니다.</li>
+  </ul>
+</div>
+
+<div class="entry">
+  <h2>웹게임 2.2.2: 시계가 멈춘 동안 판 흐리기</h2>
+  <p class="date">2026-12-31</p>
+  <ul>
+    <li>일시정지하면 판이 흐려집니다. 설정·도움말·새 게임·다시 하기·포기·나가기 창에서도 시계가 멈추므로 똑같이 흐려집니다.</li>
+    <li>다시 하기와 포기의 연출, 결과 창에서는 그대로 보입니다.</li>
+  </ul>
+  <p>검증(2.2.1, 2.2.2): 단위 시험 259/259, Chromium에서 로고 8가지·멈춤 화면 3가지 크기·끝까지 두기. 뒤로 가기 시험(<code>back.cjs</code>)은 Windows에서 돌지 않아 건너뛰었고, 진짜 전화기는 확인하지 못했습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임 2.2.3: 나가기 물음을 "종료"로</h2>
+  <p class="date">2026-12-31</p>
+  <ul>
+    <li>"게임을 닫을까요?" → "게임을 종료할까요?". 단추와 뒤로 가기 알림도 "종료"로 맞췄습니다.</li>
+  </ul>
+  <p>검증: 단위 시험 260/260, Chromium에서 로고·멈춤·끝까지 두기. <code>back.cjs</code>는 Windows에서 돌지 않아 건너뛰었습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임 2.2.4: 파비콘 새로 그리기</h2>
+  <p class="date">2026-12-31</p>
+  <ul>
+    <li>초록 펠트 위의 카드 두 장(하트와 스페이드)으로 바꿨습니다. gamemaker에 맞는 것이 없어 Antigravity로 그렸습니다.</li>
+    <li>원화는 <code>scripts/icon-src.jpg</code>, 만드는 스크립트는 <code>scripts/gen-icon.py</code>입니다.</li>
+  </ul>
+  <p>검증: 단위 시험 260/260, Chromium에서 로고·멈춤·끝까지 두기, 16·32px 크기로 확인.</p>
+</div>
+
+<div class="entry">
+  <h2>안드로이드 앱 아이콘을 파비콘과 같은 그림으로</h2>
+  <p class="date">2026-12-31</p>
+  <ul>
+    <li>일반 아이콘(옛 <code>icon.png</code>)과 둥근 아이콘(기본 로봇)을 적응형 아이콘 하나로 맞췄습니다. 옛 그림 3개는 지웠습니다.</li>
+    <li><code>scripts/gen-icon.py</code>가 파비콘과 앱 아이콘을 함께 만듭니다.</li>
+  </ul>
+  <p>검증: 임시 복사본에서 디버그 APK를 만들어 확인했습니다. 전화기에는 설치하지 않았습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>커밋·푸시와 브랜치 확인</h2>
+  <p class="date">2026-12-31</p>
+  <ul>
+    <li>앱에 든 게임을 2.2.4로 맞추고, 앱 빌드 싱크·웹게임 2.2.1~2.2.4·앱 아이콘을 <code>master</code>에 커밋했습니다.</li>
+    <li>로컬과 리모트에 <code>master</code>만 있어 지울 브랜치가 없었습니다. 빌드 결과물(<code>app/release</code>, <code>src/freecell/out</code>)은 올리지 않았습니다.</li>
+  </ul>
+</div>
+
 </body>
 </html>
