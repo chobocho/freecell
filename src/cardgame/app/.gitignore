@@ -1,1 +1,5 @@
 /build
+# 빌드할 때마다 만든다 (build.gradle 의 syncGame)
+/src/main/assets/index.html
+# 이 PC 의 빌드 횟수
+/buildcount.properties

@@ -1,8 +1,9 @@
 apply plugin: 'com.android.application'
 
 // ── 게임 싱크 ────────────────────────────────────────────────────────────────
-// 앱을 빌드할 때마다 sync_html.sh 가 git pull 로 저장소를 최신으로 맞추고, 웹 게임을 build.sh 로 만들어
-// assets/index.html 에 넣는다. 실패하면 옛 게임이 든 앱을 만들지 않고 빌드를 멈춘다.
+// 앱을 빌드할 때마다 저장소를 git pull 로 최신으로 맞추고(settings.gradle), sync_html.sh 가 웹 게임을 build.sh 로
+// 만들어 assets/index.html 에 넣는다. 실패하면 옛 게임이 든 앱을 만들지 않고 빌드를 멈춘다.
+// assets/index.html 은 언제나 여기서 만들어지므로 커밋하지 않는다.
 //   -PnoPull   받지 않고 이 PC 의 소스 그대로 만든다 (푸시하기 전에 시험할 때, 인터넷이 없을 때)
 //   -PnoTest   웹 게임의 단위 시험을 건너뛴다
 //   -PnoSync   싱크하지 않고 지금 들어 있는 index.html 을 그대로 쓴다
@@ -14,18 +15,62 @@ if (System.getProperty('os.name').startsWith('Windows')) {
 }
 def syncGame = tasks.register('syncGame', Exec) {
     group = 'build'
-    description = 'Pulls the latest source, builds the web game and copies it into the assets.'
+    description = 'Builds the web game and copies it into the assets.'
     workingDir = rootDir
     commandLine bash, 'sync_html.sh'
-    if (project.hasProperty('noPull')) environment 'NO_PULL', '1'
+    environment 'NO_PULL', '1'      // 받는 일은 settings.gradle 이 이미 했다
     if (project.hasProperty('noTest')) environment 'NO_TEST', '1'
 }
-// 진짜 빌드에만 건다: IDE 동기화나 clean, 단위 시험으로는 받아 오지 않는다.
-def isAppBuild = gradle.startParameter.taskNames.collect { it.tokenize(':').last() }.any {
-    it == 'build' || it.startsWith('assemble') || it.startsWith('bundle') || it.startsWith('install')
+if (gradle.ext.isAppBuild) {
+    if (!project.hasProperty('noSync')) {
+        tasks.configureEach { if (it.name == 'preBuild') it.dependsOn(syncGame) }
+    } else if (!file('src/main/assets/index.html').isFile()) {
+        throw new GradleException('assets/index.html is missing: build once without -PnoSync.')
+    }
 }
-if (isAppBuild && !project.hasProperty('noSync')) {
-    tasks.configureEach { if (it.name == 'preBuild') it.dependsOn(syncGame) }
+
+// ── 자동 버전 ────────────────────────────────────────────────────────────────
+// versionName = 0.1216.GA1.33 : VERSION_HEADER . 연도(A=2021 … G=2027) 월(A=1월 … L=12월) 이번 달 릴리스 횟수 . 빌드 횟수
+// versionCode = VERSION_CODE  : 릴리스(bundleRelease, assembleRelease)마다 +1
+//
+// 번호는 빌드가 성공했을 때만 저장한다. IDE 동기화나 실패한 빌드로는 오르지 않는다.
+//   versioninfo.properties   릴리스할 때만 바뀐다. 커밋한다
+//   buildcount.properties    이 PC 의 빌드 횟수. 빌드마다 바뀌므로 커밋하지 않는다
+def versionFile = file('versioninfo.properties')
+def buildCountFile = file('buildcount.properties')
+def loadProps = { File f ->
+    def p = new Properties()
+    if (f.isFile()) f.withInputStream { p.load(it) }
+    return p
+}
+def versionInfo = loadProps(versionFile)
+def isRelease = gradle.startParameter.taskNames.any { it.tokenize(':').last() in ['bundleRelease', 'assembleRelease'] }
+def today = java.time.LocalDate.now()
+def month = today.toString().substring(0, 7)
+
+def versionHeader = versionInfo.getProperty('VERSION_HEADER', '0.1216')
+def releaseCode = versionInfo.getProperty('VERSION_CODE', '0').toInteger() + (isRelease ? 1 : 0)
+def releaseCount = (versionInfo.getProperty('MONTH') == month ? versionInfo.getProperty('MONTHLY_RELEASE_COUNT', '0').toInteger() : 0) + (isRelease ? 1 : 0)
+def buildCount = Math.max(versionInfo.getProperty('BUILD_COUNT', '0').toInteger(), loadProps(buildCountFile).getProperty('BUILD_COUNT', '0').toInteger()) + 1
+def letter = { int n -> String.valueOf((char) (65 + n)) }      // 0 → A
+def appVersionName = "${versionHeader}.${letter(today.year - 2021)}${letter(today.monthValue - 1)}${releaseCount}.${buildCount}".toString()
+
+if (gradle.ext.isAppBuild) {
+    println "[version] $appVersionName (versionCode $releaseCode)"
+    gradle.buildFinished { result ->
+        if (result.failure) return
+        buildCountFile.setText("BUILD_COUNT=$buildCount\n", 'UTF-8')
+        if (isRelease) {
+            versionFile.setText("""\
+                # 자동 버전. 릴리스 빌드가 성공하면 app/build.gradle 이 고친다 (커밋한다).
+                BUILD_COUNT=$buildCount
+                MONTH=$month
+                MONTHLY_RELEASE_COUNT=$releaseCount
+                VERSION_CODE=$releaseCode
+                VERSION_HEADER=$versionHeader
+                """.stripIndent(), 'UTF-8')
+        }
+    }
 }
 
 android {
@@ -33,59 +78,12 @@ android {
     compileSdk 37
     buildToolsVersion '37.0.0'
 
-    def versionPropsFile = file('versioninfo.properties')
-    def Properties versionInfo = new Properties()
-
-    if (versionPropsFile.canRead()) {
-        versionInfo.load(new FileInputStream(versionPropsFile))
-    } else {
-        versionInfo['VERSION_HEADER'] = "0.1105"
-        versionInfo['VERSION_CODE'] = 1
-        versionInfo['MONTHLY_RELEASE_COUNT'] = 1
-        versionInfo['BUILD_COUNT'] = 0
-    }
-
-    def versionHeader = versionInfo['VERSION_HEADER']
-    def releaseVersionCode = versionInfo['VERSION_CODE'].toInteger()
-    def versionCount = versionInfo['MONTHLY_RELEASE_COUNT'].toInteger()
-    def buildCount = versionInfo['BUILD_COUNT'].toInteger()
-
-    def taskName = gradle.startParameter.taskNames
-    def addVersion = 1
-    def isReleaseVersion = false
-
-    if (":app:bundleRelease" in taskName) {
-        println '---[bundleRelease]---'
-        releaseVersionCode += addVersion
-        versionCount += addVersion
-        isReleaseVersion = true
-    }
-
-    buildCount += addVersion
-
-    versionInfo['VERSION_HEADER'] = versionHeader.toString()
-    versionInfo['VERSION_CODE'] = releaseVersionCode.toString()
-    versionInfo['MONTHLY_RELEASE_COUNT'] = versionCount.toString()
-    versionInfo['BUILD_COUNT'] = buildCount.toString()
-
-    versionInfo.store(versionPropsFile.newWriter(), null)
-
-    def date = new Date()
-    def alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
-    def thisYear =  alphabet.charAt(date.getYear() + 1900 - 2001)
-    def thisMonth = alphabet.charAt(date.getMonth())
-
-    println '-------------------'
-    println taskName
-    println "${versionHeader}.${thisYear}${thisMonth}${versionCount}.${buildCount}"
-    println '-------------------'
-
     defaultConfig {
         applicationId "com.chobocho.cardgame"
         minSdkVersion 26
         targetSdkVersion 37
-        versionCode releaseVersionCode
-        versionName "${versionHeader}.${thisYear}${thisMonth}${versionCount}.${buildCount}"
+        versionCode Math.max(releaseCode, 1)
+        versionName appVersionName
         setProperty("archivesBaseName", "freecell_$versionName")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
     }

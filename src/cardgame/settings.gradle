@@ -1,2 +1,20 @@
+// 앱을 빌드할 때는 먼저 저장소를 원격의 최신본으로 맞춘다. 버전 번호와 build.gradle 을 읽기 전에 해야
+// 받은 것이 이번 빌드에 바로 쓰이고, 빌드가 고친 파일과 부딪치지 않는다. 옵션은 app/build.gradle 에 적었다.
+// 진짜 빌드에만 한다: IDE 동기화나 clean, 단위 시험, 시늉(-m)으로는 받아 오지 않는다.
+gradle.ext.isAppBuild = !gradle.startParameter.dryRun && gradle.startParameter.taskNames.collect { it.tokenize(':').last() }.any {
+    it == 'build' || it.startsWith('assemble') || it.startsWith('bundle') || it.startsWith('install')
+}
+if (gradle.ext.isAppBuild && !providers.gradleProperty('noSync').present && !providers.gradleProperty('noPull').present) {
+    def pull = new ProcessBuilder('git', 'pull', '--ff-only').directory(rootDir).redirectErrorStream(true)
+    pull.environment().put('GIT_TERMINAL_PROMPT', '0')      // 암호를 물으며 멈춰 있지 않게
+    def git = pull.start()
+    git.outputStream.close()
+    def said = git.inputStream.getText('UTF-8').trim()
+    println "[sync] git pull: $said"
+    if (git.waitFor() != 0) {
+        throw new GradleException("git pull failed, so the build stops instead of packing an old game. Use -PnoPull to build the local source.\n$said")
+    }
+}
+
 rootProject.name='Freecell'
 include ':app'

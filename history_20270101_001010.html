@@ -1,0 +1,409 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>Freecell 작업 히스토리</title>
+<style>
+  body { font-family: "Malgun Gothic", sans-serif; margin: 2rem; line-height: 1.6; }
+  h1 { border-bottom: 2px solid #333; padding-bottom: .3rem; }
+  .entry { margin-bottom: 2rem; }
+  .date { color: #666; font-size: .9rem; }
+  code { background: #f2f2f2; padding: 0 .2rem; }
+</style>
+</head>
+<body>
+<h1>Freecell 작업 히스토리</h1>
+
+<div class="entry">
+  <h2>안드로이드 앱 빌드 오류 수정 (Target SDK 37.1)</h2>
+  <p class="date">2026-07-22</p>
+  <ul>
+    <li><code>app/src/main/res/layout/activity_main.xml</code>: 의존성이 없는 ConstraintLayout 템플릿 레이아웃 때문에
+        리소스 링크가 실패했습니다. 화면 전체를 채우는 <code>FrameLayout</code> + <code>WebView</code>(id: <code>gameview</code>)로 교체하여
+        <code>MainActivity</code>가 참조하는 뷰와 일치시켰습니다.</li>
+    <li><code>MainActivity.java</code>: 파일 위치가 <code>java/com/freecell/</code>인데 패키지 선언은
+        <code>com.chobocho.solitaire</code>로 되어 있어 네임스페이스(<code>com.chobocho.cardgame</code>) 및
+        매니페스트의 <code>.MainActivity</code>와 맞지 않았습니다.
+        <code>java/com/chobocho/cardgame/MainActivity.java</code>로 이동하고 패키지를
+        <code>com.chobocho.cardgame</code>으로 수정했습니다.</li>
+  </ul>
+  <p>검증: <code>gradlew :app:assembleDebug</code>, <code>gradlew :app:assembleRelease</code> 모두 BUILD SUCCESSFUL.
+     빌드 설정은 compileSdk 37 / compileSdkMinor 1 / targetSdk 37 (SDK 37.1), AGP 8.10.1, Gradle 8.13 그대로 유지했습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임 입력 개선: 한글 IME 단축키 · 멀티터치 (solitaire_web 참고)</h2>
+  <p class="date">2026-11-23</p>
+  <ul>
+    <li><code>src/webgame/src/input.ts</code>: 단축키를 <code>e.key</code>에서 <code>e.code</code>(물리 키 위치) 기반으로 변경했습니다.
+        한글 입력 상태에서도 Q/W/E/R, U/I/O/P, 1~8, Z, N이 동작하며, 숫자 키패드(1~8, Enter)도 지원합니다.</li>
+    <li><code>src/webgame/src/input.ts</code>: 드래그를 시작한 손가락의 <code>identifier</code>만 추적하도록 하여,
+        드래그 중 두 번째 손가락이 드래그를 가로채거나 카드를 엉뚱한 곳에 놓는 문제를 막았습니다.</li>
+    <li><code>src/webgame/test.mjs</code>: 입력 처리 테스트 19개 추가 (키보드 11, 터치 8).</li>
+  </ul>
+  <p>검증: <code>tsc</code> 통과, <code>node test.mjs</code> 119/119 통과, <code>build.sh</code> 릴리스 빌드 성공.
+     실제 기기(한글 IME, 터치스크린)에서의 동작은 확인하지 않았습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임: 랜덤 새 게임의 게임 번호 순환 (LFSR, solitaire_web 참고)</h2>
+  <p class="date">2026-11-23</p>
+  <ul>
+    <li><code>src/webgame/src/lfsr.ts</code>(신규): 15비트 최대주기 LFSR(주기 32767)로 게임 번호 1~32000을
+        한 바퀴 동안 중복 없이 고릅니다. 풀 수 없는 #11982는 제외합니다.</li>
+    <li><code>src/webgame/src/main.ts</code>: 게임 번호를 비워두고 시작하면 번호 없는 무작위 셔플 대신
+        LFSR로 고른 번호로 시작합니다. 랜덤 게임에도 <code>#번호</code>가 표시됩니다.</li>
+    <li><code>src/webgame/src/storage.ts</code>: LFSR 상태 숫자 1개를 IndexedDB에 저장/불러오기
+        (<code>saves</code> 저장소, 키 <code>lfsr</code>, DB 버전 변경 없음).</li>
+    <li><code>src/webgame/test.mjs</code>: 테스트 15개 추가 (LFSR 10, 저장소 5).</li>
+  </ul>
+  <p>검증: <code>tsc</code> 통과, <code>node test.mjs</code> 134/134 통과, <code>build.sh</code> 릴리스 빌드 성공.
+     실제 브라우저에서의 동작은 확인하지 않았습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임: 난이도 선택 (하/중/상) — 솔버로 32000판 분류 (solitaire_web 참고)</h2>
+  <p class="date">2026-11-23</p>
+  <ul>
+    <li><code>src/webgame/src/solver.ts</code>(신규): FreeCell 솔버를 새로 작성했습니다. 풀이 수순은 실제 게임에 그대로 재생해 검증합니다.
+        릴리스 번들에는 포함되지 않습니다.</li>
+    <li><code>src/webgame/scripts/gen-levels.mjs</code>(신규): 게임 #1~#32000을 병렬로 풀어 난이도 표
+        <code>src/levels.ts</code>를 생성합니다(약 22분). 30189판 풀이 확인, 탐색 상태 수로 3등분:
+        하 10740판 / 중 10597판 / 상 10663판(상한 안에 못 푼 1811판 포함).</li>
+    <li><code>src/webgame/src/difficulty.ts</code>(신규): 번호별 난이도 조회, 난이도별로 중복 없이 번호를 고르는 함수.</li>
+    <li>새 게임 창에 "랜덤 / 하 / 중 / 상" 버튼을 추가하고, 헤더에 <code>#번호 난이도</code>를 표시합니다.
+        선택은 localStorage에, 난이도별 순환 상태는 IndexedDB에 저장합니다.</li>
+    <li><code>src/webgame/test.mjs</code>: 테스트 23개 추가 (솔버 12, 난이도 10, 저장소 1).</li>
+  </ul>
+  <p>검증: <code>tsc</code> 통과, <code>node test.mjs</code> 157/157 통과, <code>build.sh</code> 릴리스 빌드 성공.
+     실제 브라우저에서의 화면 동작은 확인하지 않았습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임: 포기 버튼 + 패배 오버레이 (solitaire_web 참고)</h2>
+  <p class="date">2026-11-23</p>
+  <ul>
+    <li><code>src/webgame/src/freecell.ts</code>: 게임 상태 <code>lost</code>와 <code>giveUp()</code>을 추가했습니다.
+        포기한 판은 이동·되돌리기가 막히고, 같은 배열로 다시 하기 또는 새 게임으로만 벗어납니다.</li>
+    <li><code>src/webgame/src/main.ts</code>: 헤더 "✕ 포기" 버튼 → 확인 창 → 불·바람 이펙트 → 패배 오버레이
+        (게임 번호·이동 횟수·시간, "같은 판 다시 하기" / "새 게임").
+        포기하면 자동저장을 지워 이어하기 대상에서 제외합니다.</li>
+    <li>게임 번호 창을 열 때 예약된 승리/패배 오버레이 표시를 취소하도록 했습니다(겹쳐 뜨는 문제 방지).</li>
+    <li><code>src/webgame/test.mjs</code>: 포기 상태 테스트 14개 추가.</li>
+  </ul>
+  <p>검증: <code>tsc</code> 통과, <code>node test.mjs</code> 171/171 통과, <code>build.sh</code> 릴리스 빌드 성공.
+     실제 브라우저에서의 화면 동작은 확인하지 않았습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임: 수동 자동 올리기 버튼 (solitaire_web 참고)</h2>
+  <p class="date">2026-11-23</p>
+  <ul>
+    <li><code>src/webgame/src/freecell.ts</code>: <code>hasFoundationMove()</code>, <code>autoMoveOne()</code>을 추가했습니다.</li>
+    <li><code>src/webgame/src/main.ts</code>, <code>src/input.ts</code>: 헤더 "⤒ 자동 올리기" 버튼과 <code>A</code> 키.
+        지금 올릴 수 있는 카드를 연쇄까지 한 장씩 Foundation으로 올립니다. 판을 끝낼 수 없는 상태에서도 동작합니다.</li>
+    <li>자동 올리기 도중 새 게임/다시 하기를 하면 새 판의 카드를 계속 올리던 문제를 함께 고쳤습니다.</li>
+    <li><code>src/webgame/test.mjs</code>: 테스트 9개 추가.</li>
+  </ul>
+  <p>검증: <code>tsc</code> 통과, <code>node test.mjs</code> 180/180 통과, <code>build.sh</code> 릴리스 빌드 성공.
+     실제 브라우저에서의 화면 동작은 확인하지 않았습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임: 릴리스 빌드를 esbuild IIFE 번들로 전환 (solitaire_web 참고)</h2>
+  <p class="date">2026-11-23</p>
+  <ul>
+    <li><code>src/webgame/build.sh</code>, <code>build.bat</code>: <code>tsc</code> → esbuild(<code>dist/main.js</code>를 IIFE 하나로) →
+        <code>bundle.js</code> 순서로 바꿨습니다. esbuild 명령은 <code>ESBUILD</code> 환경 변수로 바꿀 수 있습니다.</li>
+    <li><code>src/webgame/bundle.js</code>: 수동 모듈 순서 목록과 정규식 import/export 제거를 없앴습니다.
+        교체할 태그가 없거나 번들이 잘못되면 빌드가 실패합니다.</li>
+    <li><code>src/webgame/src/renderer.ts</code>: 내장 이미지 맵을 코드에서 직접 확인합니다(빌드 때 코드 치환 불필요).</li>
+    <li><code>src/webgame/test.mjs</code>: 테스트 7개 추가.</li>
+  </ul>
+  <p>검증: <code>node test.mjs</code> 187/187 통과, <code>build.sh</code>·<code>build.bat</code> 빌드 성공.
+     릴리스 파일을 Chrome에서 열어 새 게임(난이도), 키보드 이동, 자동 올리기, 포기, 같은 판 다시 하기를 확인했습니다.
+     좁은 화면과 터치 입력은 확인하지 않았습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임: 파비콘 추가 및 릴리스에 내장 (solitaire_web 참고)</h2>
+  <p class="date">2026-11-23</p>
+  <ul>
+    <li><code>src/webgame/img/icon.png</code>(신규): 초록 바탕의 금색 스페이드 아이콘(192×192, 약 2KB).
+        <code>index.html</code>이 가리키던 파일이 없던 문제를 해결했습니다.</li>
+    <li><code>src/webgame/scripts/gen-icon.mjs</code>(신규): 아이콘을 다시 만드는 스크립트.</li>
+    <li><code>src/webgame/bundle.js</code>: 릴리스 빌드에서 파비콘을 지우는 대신 data URI로 넣습니다.</li>
+    <li><code>src/webgame/test.mjs</code>: 테스트 3개 추가.</li>
+  </ul>
+  <p>검증: <code>node test.mjs</code> 190/190 통과, <code>build.sh</code> 빌드 성공, Chrome에서 파비콘이 이미지로 읽히는 것 확인.
+     탭에 표시된 실제 모양은 확인하지 않았습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임: 테스트 파일 분리 + node --test 전환 (solitaire_web 참고)</h2>
+  <p class="date">2026-11-24</p>
+  <ul>
+    <li><code>src/webgame/test.mjs</code>(1946줄)를 <code>src/webgame/tests/*.test.mjs</code> 10개 파일로 나눴습니다.</li>
+    <li>직접 만든 테스트 프레임워크 대신 Node.js 내장 러너를 씁니다. 실행: <code>tsc &amp;&amp; node --test</code>.</li>
+    <li><code>tests/helpers.mjs</code>가 기존 <code>suite/test/assert</code> 호출 형태를 유지해, 테스트 본문은 고치지 않고 옮겼습니다.</li>
+    <li>파일별 병렬 실행으로 전체 실행 시간이 약 1.2초로 줄었습니다.</li>
+  </ul>
+  <p>검증: 분리 전후 190개로 동일, 전체 통과. 실패 시 종료 코드 1, 통과 시 0 확인.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임: DOM 오류 메시지 / 사운드 초기화 / 패배 이펙트 수정 (solitaire_web 참고)</h2>
+  <p class="date">2026-11-24</p>
+  <ul>
+    <li><code>src/webgame/src/dom.ts</code>(신규), <code>main.ts</code>: 필수 DOM 요소가 없으면 어떤 id인지 알려주는 오류를 냅니다.</li>
+    <li><code>src/webgame/src/sound.ts</code>: 초기화 때 suspended 상태의 오디오 컨텍스트를 바로 재개합니다(iOS Safari 대응).
+        연달아 초기화하면 컨텍스트가 여러 개 생기던 문제도 고쳤습니다.</li>
+    <li><code>src/webgame/src/renderer.ts</code>: 패배 이펙트에서 카드가 전부 사라졌다가 하나씩 나타나던 문제와,
+        FreeCell·Foundation 카드가 이펙트 없이 사라지던 문제를 고쳤습니다. (이중 표시 문제는 FreeCell에는 없었습니다.)</li>
+    <li>테스트 20개 추가 (<code>dom</code> 3, <code>sound</code> 8, <code>renderer</code> 9).</li>
+  </ul>
+  <p>검증: <code>node --test</code> 210/210 통과, <code>build.sh</code> 빌드 성공, Chrome에서 포기 이펙트 확인.
+     실제 iOS Safari에서의 사운드 동작은 확인하지 않았습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임: 코드 리뷰 후 수정 (다시 하기 중복 실행 / 입력 상태 / 손상된 저장본)</h2>
+  <p class="date">2026-11-24</p>
+  <ul>
+    <li><code>src/webgame/src/main.ts</code>: 다시 하기 이펙트 중 다시 하기를 또 누르면 대기 타이머가 남아
+        판이 0.1초마다 계속 초기화되던 문제를 고쳤습니다. 이펙트 중에는 일시정지 해제·새 게임·다시 하기·포기를 받지 않습니다.</li>
+    <li><code>src/webgame/src/input.ts</code>: 판이 바뀌면 키보드 선택과 드래그를 해제합니다. 마우스는 왼쪽 버튼만 드래그합니다.</li>
+    <li><code>src/webgame/src/freecell.ts</code>: 덱 수가 다르거나 이동 이력이 잘못된 저장본은 복원하지 않습니다.</li>
+    <li>테스트 14개 추가. <code>tests/main.test.mjs</code>(신규)는 가짜 DOM으로 실제 컨트롤러를 구동합니다.</li>
+    <li>안 쓰는 브랜치 <code>fix/ime-shortcuts-multitouch</code>(master에 병합됨)를 로컬과 원격에서 삭제했습니다.</li>
+  </ul>
+  <p>검증: <code>node --test</code> 224/224 통과, <code>build.sh</code> 빌드 성공. 브라우저에서 직접 확인하지는 않았습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임: 리뷰에서 남겨 둔 3건 수정 (저장소 오류 / 경과 시간 / 드래그 중 되돌리기)</h2>
+  <p class="date">2026-11-24</p>
+  <ul>
+    <li><code>src/webgame/src/storage.ts</code>: 저장소 요청이 실패해도(연결 닫힘, 트랜잭션 중단) 오류 없이 기본값으로 끝납니다.</li>
+    <li><code>src/webgame/src/main.ts</code>: 일시정지할 때 1초 미만의 경과 시간이 버려지지 않습니다.</li>
+    <li><code>src/webgame/src/main.ts</code>: 되돌리기를 하면 진행 중인 드래그를 취소합니다.</li>
+    <li>테스트 5개 추가.</li>
+  </ul>
+  <p>검증: <code>node --test</code> 229/229 통과, <code>build.sh</code> 빌드 성공. 브라우저에서 직접 확인하지는 않았습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임: 자동저장에 기록되는 경과 시간 수정</h2>
+  <p class="date">2026-11-24</p>
+  <ul>
+    <li><code>src/webgame/src/main.ts</code>: 이동 후 자동저장과 페이지 닫힘 저장이 저장 시점까지 흐른 시간을 기록합니다.
+        전에는 최대 1초 늦은 값이 저장됐습니다.</li>
+    <li>테스트 3개 추가.</li>
+  </ul>
+  <p>검증: <code>node --test</code> 232/232 통과, <code>build.sh</code> 빌드 성공. 브라우저에서 직접 확인하지는 않았습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임: history.md 분리</h2>
+  <p class="date">2026-11-24</p>
+  <ul>
+    <li><code>src/webgame/history.md</code>가 약 37KB로 30KB를 넘어, 기존 내용을
+        <code>src/webgame/history_20261124_010242.md</code>로 옮기고 새로 시작했습니다. 내용은 고치지 않았습니다.</li>
+  </ul>
+</div>
+
+<div class="entry">
+  <h2>웹게임: 브라우저에서 직접 확인 후 개선</h2>
+  <p class="date">2026-11-24</p>
+  <ul>
+    <li>Chrome에서 릴리스 빌드를 직접 눌러 보며 이전 수정(다시 하기 중복 실행, 오른쪽 클릭 드래그 등)을 확인했습니다.</li>
+    <li><code>src/webgame/src/main.ts</code>: 다시 하기 이펙트를 최대 8초만 기다립니다. 화면 갱신이 느린 환경에서 판이 멈춘 것처럼 보였습니다.</li>
+    <li><code>main.ts</code>, <code>index.html</code>, <code>css/style.css</code>: 눌러도 동작하지 않는 상태의 일시정지·다시 하기·되돌리기·포기 버튼을 끕니다.</li>
+    <li><code>css/style.css</code>: 도움말의 키 묶음이 두 줄로 갈라지지 않습니다.</li>
+    <li>테스트 4개 추가.</li>
+  </ul>
+  <p>검증: <code>node --test</code> 236/236 통과, <code>build.sh</code> 빌드 성공, Chrome에서 버튼 상태와 도움말 확인.
+     8초 상한이 걸리는 상황과 좁은 화면은 브라우저에서 확인하지 못했습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임: 화면 갱신이 느릴 때 이펙트가 슬로모션이 되던 문제 수정</h2>
+  <p class="date">2026-11-24</p>
+  <ul>
+    <li><code>src/webgame/src/renderer.ts</code>: 승리/패배 이펙트가 실제로 흐른 시간만큼 진행됩니다.
+        프레임 간격이 길면 물리 계산을 잘게 나눠 여러 번 수행합니다. 이를 위해 계산과 그리기를 분리했습니다.</li>
+    <li>테스트 3개 추가.</li>
+  </ul>
+  <p>검증: <code>node --test</code> 239/239 통과, <code>build.sh</code> 빌드 성공.
+     Chrome의 느린 창(초당 약 1프레임)에서 포기 이펙트가 약 4.5초 만에 끝나는 것을 확인했습니다. 승리 이펙트는 브라우저에서 확인하지 않았습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>안드로이드 앱 새 버전 빌드 (0.1216.ZL12.18, 버전 코드 16)</h2>
+  <p class="date">2026-12-25</p>
+  <ul>
+    <li>Google Play의 "Android 16(API 36) 이상 타겟팅" 요구 사항 확인: 앱은 이미 targetSdk 37이라 설정을 바꾸지 않았습니다.
+        API 38(Android 18)은 아직 베타라서 적용하지 않았습니다.</li>
+    <li><code>gradlew :app:bundleRelease</code>로 AAB를 만들었습니다. <code>app/versioninfo.properties</code>의 버전 코드가 15에서 16으로 올랐습니다.</li>
+  </ul>
+  <p>검증: BUILD SUCCESSFUL, AAB 매니페스트에서 versionCode 16 / minSdk 26 / targetSdk 37 확인.
+     AAB는 서명되지 않았고, 기기에서 실행해 보지 않았습니다.
+     앱에 들어 있는 <code>assets/index.html</code>은 7월 22일 버전이며 11월의 웹게임 수정은 포함되지 않았습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>안드로이드 앱에 최신 웹게임 반영 (0.1216.ZL13.19, 버전 코드 17)</h2>
+  <p class="date">2026-12-26</p>
+  <ul>
+    <li><code>app/src/main/assets/index.html</code>을 <code>src/webgame/release/index.html</code>(11월 24일 빌드)로 교체했습니다.
+        난이도 선택, 포기 버튼, 한글 자판 단축키와 11월의 버그 수정이 앱에 들어갔습니다.</li>
+    <li><code>gradlew :app:bundleRelease</code>로 AAB를 다시 만들었습니다. 서명은 하지 않았습니다.</li>
+  </ul>
+  <p>검증: <code>node --test</code> 239/239 통과, AAB의 versionCode 17 / targetSdk 37과 게임 파일 일치 확인.
+     Galaxy S25 Ultra(Android 17)에 앱 ID만 다른 테스트용 릴리스 빌드(<code>com.chobocho.cardgame.claudetest</code>)를 설치해
+     새 게임, 카드 드래그, 자동 저장, 재실행 후 이어하기를 확인했습니다. 버전 15에서 업데이트할 때 저장이 이어지는지는 확인하지 못했습니다.</p>
+  <p>알려진 문제: 새 게임 창을 열면 숫자 키보드가 난이도·시작·취소 버튼을 가립니다(키보드를 내리면 보임). 상단 버튼이 한 줄로 표시될 때(이어하기 직후 등) 되돌리기 버튼이 카메라 구멍과 일부 겹칩니다.
+     JAVA_HOME이 Java 25이면 Gradle 8.13이 새로 컴파일해야 하는 스크립트에서 실패합니다(JDK 21로는 성공).</p>
+</div>
+
+<div class="entry">
+  <h2>안드로이드 앱: 카메라 구멍·키보드 가림 수정 (0.1216.ZL14.21, 버전 코드 18)</h2>
+  <p class="date">2026-12-26</p>
+  <ul>
+    <li><code>MainActivity.java</code>: 카메라 구멍과 키보드 높이만큼 WebView 영역을 줄입니다.
+        새 게임 창의 난이도·시작·취소 버튼이 키보드에 가려지고, 되돌리기 버튼이 카메라 구멍과 겹치던 문제를 고쳤습니다.</li>
+    <li><code>activity_main.xml</code>, <code>colors.xml</code>: 카메라 구멍 옆 여백을 게임 상단 바와 같은 색으로 채웁니다.</li>
+    <li>웹게임 소스는 바꾸지 않았습니다. <code>gradlew :app:bundleRelease</code>로 AAB를 만들었고 서명은 하지 않았습니다.</li>
+  </ul>
+  <p>검증: Galaxy S25 Ultra(Android 17)의 테스트용 앱에서 시작 화면, 키보드가 뜬 새 게임 창, 난이도 선택 후 게임 시작 화면 확인.
+     AAB의 versionCode 18 / targetSdk 37 확인. 다른 기기와 이전 Android 버전에서는 확인하지 않았습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임 2.0.0: 솔리테어의 화면·소리·손맛 옮기기, 안드로이드 빌드 스크립트</h2>
+  <p class="date">2026-12-31</p>
+  <ul>
+    <li>웹 솔리테어 2.3.1에 넣은 것을 웹 프리셀에 모두 옮겼습니다: 카드 앞면 3가지, 배경 2가지, 날아가 놓이는 카드와 효과, 효과음과 음악,
+        말풍선 도움말과 묻는 창, 설정, 뒤로 가기에서 묻기. 규칙·게임 번호·난이도·저장한 판·단축키는 그대로입니다.</li>
+    <li><code>build.sh</code>: 뿌리에서 <code>release/index.html</code> 한 파일을 만듭니다(0.23MB → 3.2MB).</li>
+    <li><code>build-android.sh</code> / <code>build-android.bat</code>: 웹 게임 최신본 만들기 → 앱에 넣기 → 그레이들 빌드 → <code>output/</code>으로 복사를 한 번에 합니다.
+        앱의 코드와 앱에 든 게임은 이번에 바꾸지 않았습니다. 스크립트를 돌리면 새 게임이 들어갑니다.</li>
+  </ul>
+  <p>검증: 단위 시험 252/252, Chromium에서 끝까지 두어 이기기·터치·설정·뒤로 가기, 화면 크기 11가지.
+     안드로이드 스크립트는 리눅스에서 돌려 APK와 AAB를 만들고, 안에 든 게임이 배포본과 같은 것을 확인했습니다(저장소에는 넣지 않음).
+     그때 이 환경의 린트(<code>lintVitalRelease</code>)가 바꾸기 전 코드에서도 <code>MainActivity must extend android.app.Activity</code>로 멈춰 <code>--no-lint</code>로 건너뛰었고, 원인은 찾지 못했습니다.
+     진짜 전화기, 귀로 들은 소리, Windows의 .bat, 서명한 배포는 확인하지 못했습니다. 자세한 것은 <code>src/webgame/history.md</code>에 있습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임 2.1.0: 이겼을 때와 포기의 연출을 새로 만들기</h2>
+  <p class="date">2026-12-31</p>
+  <ul>
+    <li>승리는 카드 분수 → 고리 → 폭발(11.5초 → 4.5초), 포기는 판이 아래에서부터 타들어 가는 불(3.4초 → 1.8초), 다시 하기는 카드를 걷고 새로 나눠 주기(0.6초)로 바꿨습니다.</li>
+    <li>판을 누르거나 아무 글쇠나 누르면 건너뜁니다.</li>
+  </ul>
+  <p>검증: 단위 시험 257/257, Chromium에서 끝까지 두기·건너뛰기·뒤로 가기. 진짜 전화기와 귀로 들은 소리는 확인하지 못했습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임 2.2.0: 시작 로고와 끄는 설정</h2>
+  <p class="date">2026-12-31</p>
+  <ul>
+    <li>게임을 켤 때 로고가 약 2초 나옵니다. 아무 데나 누르거나 글쇠를 누르면 넘어갑니다.</li>
+    <li>설정의 "시작 로고"로 끌 수 있습니다.</li>
+  </ul>
+  <p>검증: 단위 시험 257/257, Chromium에서 로고 시험 7가지·끝까지 두기·뒤로 가기, 화면 크기 11가지. 진짜 전화기는 확인하지 못했습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>로컬·리모트 브랜치 정리</h2>
+  <p class="date">2026-12-31</p>
+  <ul>
+    <li>PR #1~#3으로 모두 병합된 리모트 브랜치 <code>claude/gifted-ride-l1r6z3</code>(마지막 커밋 <code>9542918</code>)를 삭제했습니다.</li>
+    <li>로컬에는 <code>master</code>만 있어 지울 브랜치가 없었습니다.</li>
+  </ul>
+  <p>검증: 삭제 전 master에 병합되지 않은 커밋이 없음을 확인했고, 삭제 후 리모트에는 <code>master</code>만 남았습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>안드로이드 앱: 그레이들 빌드 때 최신 웹 게임을 자동으로 넣기</h2>
+  <p class="date">2026-12-31</p>
+  <ul>
+    <li><code>app/build.gradle</code>: 앱을 빌드하면 <code>preBuild</code> 앞에서 <code>syncGame</code>이 <code>sync_html.sh</code>를 부릅니다. 안드로이드 스튜디오, <code>gradlew</code>, <code>build-android</code> 모두 같습니다.
+        IDE 동기화, clean, 단위 시험에서는 부르지 않습니다.</li>
+    <li><code>src/cardgame/sync_html.sh</code>(새 파일): <code>git pull --ff-only</code> → <code>build.sh --test</code> → <code>release/index.html</code>을 앱의 <code>assets/index.html</code>로 복사. 실패하면 앱 빌드도 멈춥니다.</li>
+    <li>끄는 옵션: <code>-PnoPull</code>(받지 않음), <code>-PnoTest</code>(시험 건너뜀), <code>-PnoSync</code>(싱크 전체를 건너뜀).</li>
+    <li><code>build-android.cjs</code>: 웹 빌드와 복사를 그레이들에 넘기고, 앱 빌드와 <code>output/</code>으로 모으기만 합니다. <code>--no-pull</code>을 더했습니다.</li>
+    <li><code>.gitattributes</code>: <code>dist/</code>를 LF로 고정했습니다. Windows에서 빌드만 해도 바뀐 파일로 보여 <code>git pull</code>이 막힐 수 있던 문제를 막습니다.</li>
+  </ul>
+  <p>검증: Windows의 임시 복제본에서 원격에 새로 올린 게임이 디버그 APK와 릴리스 AAB(린트 포함)에 들어가는 것, 브랜치가 갈라지면 빌드가 멈추는 것을 확인했습니다.
+     안드로이드 스튜디오 화면에서 직접 빌드하거나, 만든 앱을 전화기에서 실행해 보지는 않았습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임 2.2.1: 시작 로고에 버전 표시</h2>
+  <p class="date">2026-12-31</p>
+  <ul>
+    <li>원카드처럼 로고 밑에 <code>chobocho.com · 버전</code>이 나옵니다. 낮은 화면에서도 그림과 겹치지 않습니다.</li>
+    <li><code>index.html</code>에 적힌 버전이 <code>package.json</code>과 다르면 단위 시험이 실패합니다.</li>
+  </ul>
+</div>
+
+<div class="entry">
+  <h2>웹게임 2.2.2: 시계가 멈춘 동안 판 흐리기</h2>
+  <p class="date">2026-12-31</p>
+  <ul>
+    <li>일시정지하면 판이 흐려집니다. 설정·도움말·새 게임·다시 하기·포기·나가기 창에서도 시계가 멈추므로 똑같이 흐려집니다.</li>
+    <li>다시 하기와 포기의 연출, 결과 창에서는 그대로 보입니다.</li>
+  </ul>
+  <p>검증(2.2.1, 2.2.2): 단위 시험 259/259, Chromium에서 로고 8가지·멈춤 화면 3가지 크기·끝까지 두기. 뒤로 가기 시험(<code>back.cjs</code>)은 Windows에서 돌지 않아 건너뛰었고, 진짜 전화기는 확인하지 못했습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임 2.2.3: 나가기 물음을 "종료"로</h2>
+  <p class="date">2026-12-31</p>
+  <ul>
+    <li>"게임을 닫을까요?" → "게임을 종료할까요?". 단추와 뒤로 가기 알림도 "종료"로 맞췄습니다.</li>
+  </ul>
+  <p>검증: 단위 시험 260/260, Chromium에서 로고·멈춤·끝까지 두기. <code>back.cjs</code>는 Windows에서 돌지 않아 건너뛰었습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>웹게임 2.2.4: 파비콘 새로 그리기</h2>
+  <p class="date">2026-12-31</p>
+  <ul>
+    <li>초록 펠트 위의 카드 두 장(하트와 스페이드)으로 바꿨습니다. gamemaker에 맞는 것이 없어 Antigravity로 그렸습니다.</li>
+    <li>원화는 <code>scripts/icon-src.jpg</code>, 만드는 스크립트는 <code>scripts/gen-icon.py</code>입니다.</li>
+  </ul>
+  <p>검증: 단위 시험 260/260, Chromium에서 로고·멈춤·끝까지 두기, 16·32px 크기로 확인.</p>
+</div>
+
+<div class="entry">
+  <h2>안드로이드 앱 아이콘을 파비콘과 같은 그림으로</h2>
+  <p class="date">2026-12-31</p>
+  <ul>
+    <li>일반 아이콘(옛 <code>icon.png</code>)과 둥근 아이콘(기본 로봇)을 적응형 아이콘 하나로 맞췄습니다. 옛 그림 3개는 지웠습니다.</li>
+    <li><code>scripts/gen-icon.py</code>가 파비콘과 앱 아이콘을 함께 만듭니다.</li>
+  </ul>
+  <p>검증: 임시 복사본에서 디버그 APK를 만들어 확인했습니다. 전화기에는 설치하지 않았습니다.</p>
+</div>
+
+<div class="entry">
+  <h2>커밋·푸시와 브랜치 확인</h2>
+  <p class="date">2026-12-31</p>
+  <ul>
+    <li>앱에 든 게임을 2.2.4로 맞추고, 앱 빌드 싱크·웹게임 2.2.1~2.2.4·앱 아이콘을 <code>master</code>에 커밋했습니다.</li>
+    <li>로컬과 리모트에 <code>master</code>만 있어 지울 브랜치가 없었습니다. 빌드 결과물(<code>app/release</code>, <code>src/freecell/out</code>)은 올리지 않았습니다.</li>
+  </ul>
+</div>
+
+<div class="entry">
+  <h2>빌드 결과물 폴더를 .gitignore에 추가</h2>
+  <p class="date">2026-12-31</p>
+  <ul>
+    <li><code>src/cardgame/app/release/</code>와 <code>src/freecell/out/</code>을 무시합니다. 파일은 지우지 않았습니다.</li>
+  </ul>
+</div>
+
+</body>
+</html>

@@ -47,7 +47,7 @@ Android FreeCell 게임을 HTML5 Canvas + TypeScript로 포팅한 웹 버전입�
 ./build-android.sh --all       # 둘 다        (Windows: build-android.bat)
 ```
 
-앱을 빌드하면 그레이들이 `src/cardgame/sync_html.sh`를 불러 `git pull --ff-only` → `build.sh --test` → `src/cardgame/app/src/main/assets/index.html`에 넣기를 먼저 합니다. 안드로이드 스튜디오나 `gradlew`로 바로 빌드해도 같습니다.
+앱을 빌드하면 그레이들이 `git pull --ff-only` → `build.sh --test` → `src/cardgame/app/src/main/assets/index.html`에 넣기를 먼저 합니다. 이 `index.html`은 빌드할 때마다 만들어지므로 커밋하지 않습니다. 안드로이드 스튜디오나 `gradlew`로 바로 빌드해도 같습니다.
 받기나 시험에 실패하면 옛 게임이 든 앱을 만들지 않고 멈춥니다. 원격과 갈라졌거나 고치던 파일이 겹칠 때도 그렇습니다. Windows에서는 Git for Windows의 bash가 필요합니다.
 
 | 그레이들 | build-android | 하는 일 |
@@ -57,6 +57,7 @@ Android FreeCell 게임을 HTML5 Canvas + TypeScript로 포팅한 웹 버전입�
 | `-PnoSync` | `--no-web` | 지금 앱에 들어 있는 게임을 그대로 씀 |
 
 스크립트는 빌드한 다음 결과물을 `output/`에 모읍니다.
+버전 코드는 `bundleRelease`나 `assembleRelease`가 성공할 때만 1 오릅니다. 그때 바뀐 `src/cardgame/app/versioninfo.properties`는 커밋합니다. 평소의 빌드 횟수는 커밋하지 않는 `buildcount.properties`에 셉니다.
 가져오기 전에 APK·AAB 안의 게임이 방금 만든 것과 같은지 확인합니다. JDK 17~21과 안드로이드 SDK(platform 37.1, build-tools 37.0.0)가 필요합니다.
 JDK는 `JAVA_HOME`과 안드로이드 스튜디오의 것에서, SDK는 `local.properties`와 `ANDROID_HOME`에서 찾습니다. 서명 키는 다루지 않습니다.
 AAB 빌드가 `lintVitalRelease`의 `MainActivity must extend android.app.Activity`에서 멈추면 코드가 아니라 SDK와 린트가 어긋난 것입니다. `--no-lint`로 건너뜁니다.

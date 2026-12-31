@@ -1,7 +1,7 @@
 'use strict';
 /**
  * 안드로이드 앱 만들기: 그레이들 빌드 → 결과물을 output/ 으로 모으기.
- * 최신본을 받아(git pull) 웹 게임을 만들고 앱에 넣는 일은 그레이들이 sync_html.sh 로 한다(app/build.gradle 의 syncGame).
+ * 최신본을 받아(git pull) 웹 게임을 만들고 앱에 넣는 일은 그레이들이 한다(settings.gradle, app/build.gradle 의 syncGame).
  * 저장소 뿌리의 build-android.sh / build-android.bat 이 부른다. 윈도우와 리눅스, 맥이 이 파일 하나를 함께 쓴다.
  *
  *   build-android              설치해서 써 보는 디버그 APK
@@ -20,7 +20,6 @@ const fs = require('node:fs'), path = require('node:path'), os = require('node:o
 const WIN = process.platform === 'win32';
 const APP = __dirname, ROOT = path.join(APP, '..', '..');
 const ASSET = path.join(APP, 'app', 'src', 'main', 'assets', 'index.html');             // 앱에 들어가는 자리
-const VERSION = path.join(APP, 'app', 'versioninfo.properties');
 const BUILT = path.join(APP, 'app', 'build', 'outputs'), OUT = path.join(ROOT, 'output');
 const JDK = { min: 17, max: 21 };                                                       // Gradle 8.13 + AGP 8.10 에서 확인한 범위
 
@@ -104,16 +103,13 @@ function main() {
   const jdk = findJdk(), sdk = findSdk();
   console.log(`JDK ${jdk.v}: ${jdk.home}\nSDK: ${sdk ?? 'local.properties 에 적힌 것'}`);
 
-  // 버전 코드는 작업 이름이 ':app:bundleRelease' 일 때만 오른다(app/build.gradle). 둘 다 만들 때는 한 번에 돌려 판 번호를 맞춘다.
+  // 버전 코드는 릴리스 빌드가 성공할 때만 오른다(app/build.gradle). 둘 다 만들 때는 한 번에 돌려 판 번호를 맞춘다.
   const kinds = [];
   if (!has('--release') || has('--all')) kinds.push({ task: ':app:assembleDebug', dir: path.join(BUILT, 'apk', 'debug'), ext: '.apk', page: 'assets/index.html' });
   if (has('--release') || has('--all')) kinds.push({ task: ':app:bundleRelease', dir: path.join(BUILT, 'bundle', 'release'), ext: '.aab', page: 'base/assets/index.html' });
   step(`1/2 앱 빌드: ${kinds.map(k => k.task).join(' ')}`);
   for (const k of kinds) fs.rmSync(k.dir, { recursive: true, force: true });           // 지난 빌드의 결과를 새것으로 잘못 가져오지 않게
-  const before = fs.readFileSync(VERSION);
   const env = { ...process.env, JAVA_HOME: jdk.home, ...(sdk && { ANDROID_HOME: sdk, ANDROID_SDK_ROOT: sdk }) };
-  // 그레이들은 설정만 읽어도 판 번호를 올린다. 실패하면 되돌려 번호가 헛되이 건너뛰지 않게 한다.
-  process.on('exit', code => { if (code) fs.writeFileSync(VERSION, before); });
   const tasks = kinds.map(k => k.task);
   for (const [flag, prop] of [['--no-web', '-PnoSync'], ['--no-pull', '-PnoPull'], ['--no-test', '-PnoTest']]) if (has(flag)) tasks.push(prop);
   // 린트는 스토어용 빌드에만 붙는다. SDK 와 린트의 판이 어긋나면 멀쩡한 코드도 "must extend android.app.Activity" 로 막힐 때가 있다.
@@ -132,8 +128,7 @@ function main() {
   }
   fs.mkdirSync(OUT, { recursive: true });
   for (const [from, to] of made) { fs.copyFileSync(from, to); console.log(`${path.relative(ROOT, to)} (${mb(fs.statSync(to).size)})`); }
-  if (kinds.some(k => k.ext === '.aab')) console.log('AAB 는 서명하지 않았습니다. 스토어에 올리기 전에 서명해 주세요.');
-  console.log('바뀐 app/versioninfo.properties 와 assets/index.html 은 함께 커밋해 주세요.');
+  if (kinds.some(k => k.ext === '.aab')) console.log('AAB 는 서명하지 않았습니다. 스토어에 올리기 전에 서명하고, 바뀐 app/versioninfo.properties 를 커밋해 주세요.');
 }
 
 main();
