@@ -10,7 +10,7 @@
 - 원인: `window.close()` 로는 앱의 WebView 가 닫히지 않음. 받아 주는 코드도 앱에 없었음.
 - 앱(`MainActivity.java`)이 `window.FreecellApp` 을 넣어 주고, 게임(`src/leave.ts`)은 그것이 있으면 `postMessage('exit')` 를 보냄. 앱은 받으면 `finish()`. tank 와 같은 약속.
 - 브라우저에서는 전과 같음. 앱이 닫힐 때 WebView 를 없앰.
-- 확인: 단위 시험 261개(1개 더함), 릴리스 APK 빌드. 전화기에서는 아직 확인하지 못함.
+- 확인: 단위 시험 261개(1개 더함), Galaxy S25(Android 17)에서 게임 중 "종료"로 앱이 닫히고, 다시 열면 이어하기가 남는 것을 봄 (코드 축소를 거친 시험용 앱).
 
 ## 2026-12-31
 
