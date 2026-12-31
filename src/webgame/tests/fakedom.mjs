@@ -3,8 +3,8 @@
  * 고르개(selector)는 '태그', '.클래스', '[속성]', '#아이디' 의 이음과 자손(공백)만 안다.
  */
 const noop = () => {};
-const ctx = new Proxy({}, {
-  get: (o, k) => (k in o ? o[k] : k === 'measureText' ? () => ({ width: 0 }) : /Gradient$/.test(k) ? () => ({ addColorStop: noop }) : noop),
+const ctx = new Proxy({ canvas: {} }, {
+  get: (o, k) => (k in o ? o[k] : k === 'measureText' ? () => ({ width: 0 }) : k === 'createImageData' ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : /Gradient$/.test(k) ? () => ({ addColorStop: noop }) : noop),
   set: (o, k, v) => { o[k] = v; return true; },
 });
 const camel = k => k.replace(/-(\w)/g, (_, c) => c.toUpperCase());

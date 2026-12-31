@@ -138,23 +138,43 @@ test('이펙트가 끝나면 같은 판을 한 번만 다시 시작함', () => {
   assertEqual(el('moves-value').textContent, '1');
 });
 
-test('화면 갱신이 멈춰 이펙트가 끝나지 않아도 8초 뒤에는 다시 시작', () => {
+test('화면 갱신이 멈춰 이펙트가 끝나지 않아도 4초 뒤에는 다시 시작', () => {
   restart();
-  advance(7900);     // 화면은 한 프레임도 그리지 않음
+  advance(3900);     // 화면은 한 프레임도 그리지 않음
   assertEqual(clocks(), 0, '아직 대기 중');
   advance(300);
   assertEqual(clocks(), 1, '게임 타이머 재개');
   assert(!disabled('btn-pause'), '버튼 다시 켜짐');
 });
 
-test('포기: 화면 갱신이 멈춰도 8초 뒤에 결과가 나오고, 같은 판을 확인 없이 다시 할 수 있음', () => {
+test('포기: 화면 갱신이 멈춰도 4초 뒤에 결과가 나오고, 같은 판을 확인 없이 다시 할 수 있음', () => {
   giveUp();
   assert(disabled('btn-pause') && disabled('btn-restart'), '포기한 판의 버튼은 꺼짐');
-  advance(8100);
+  advance(4100);
   assert(panel.querySelector('.result'), '결과 창');
   press('같은 판 다시 하기');
   assert(!open() && !disabled('btn-pause'), '다시 시작 후 일시정지 켜짐');
   assertEqual(el('game-info').textContent.split(' ')[0], '#1');
+});
+
+test('연출은 누르면 건너뛴다. 막 시작했을 때의 누름과 창이 떠 있을 때의 누름은 세지 않는다', () => {
+  const tap = () => { el('game-canvas').fire('pointerdown'); el('game-canvas').fire('pointerup'); };
+  const result = () => !!panel.querySelector('.result');
+  const up = () => { for (const fn of heard.keyup ?? []) fn({ key: '' }); };
+  giveUp();
+  tap(); up();
+  assert(!open(), '포기를 누른 손가락이 끊지 않는다');
+  advance(500);
+  up(); assert(!open(), '연출 전에 누르고 있던 글쇠를 떼는 것은 세지 않는다');
+  el('btn-exit').click(); tap(); assert(!result(), '나갈지 묻는 동안');
+  press('계속하기');
+  tap(); assert(result(), '판을 누르면 결과로');
+  press('같은 판 다시 하기');
+  giveUp(); advance(500);
+  key('Space'); assert(!open(), '누를 때는 아직'); up(); assert(result(), '떼면 결과로');
+  press('같은 판 다시 하기');
+  restart(); advance(500); tap();
+  assert(!open() && clocks() === 1, '다시 하기도 건너뛴다');
 });
 
 test('결과 창에서 난이도나 번호 고르기를 그만두면 결과로 돌아옴', () => {

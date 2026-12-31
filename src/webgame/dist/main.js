@@ -20,11 +20,13 @@ const isLevel = (v) => v === 'random' || isDifficulty(v);
 const LEVEL_KEY = 'freecell-difficulty';
 /** 자동 올리기에서 한 장이 뜨고 다음 장이 뜰 때까지 */
 const AUTO_STEP_MS = 120;
-/** 이겼을 때의 도장이 보이는 시간. 카드는 그 절반쯤에 쏟아진다. */
-const WIN_STAMP_MS = 2000;
+/** 이겼을 때의 도장(무늬의 폭발)이 보이는 시간 */
+const WIN_STAMP_MS = 1300;
 /** 끝의 연출을 기다리는 상한. 가려진 창처럼 화면이 갱신되지 않으면 연출은 영영 끝나지 않는다. */
-const WIN_CAP_MS = 14000;
-const FAIL_CAP_MS = 8000;
+const WIN_CAP_MS = 9000;
+const FAIL_CAP_MS = 4000;
+/** 이만큼은 지나야 눌러서 건너뛸 수 있다: 마지막 수를 둔 손가락이나 물음에 답한 누름이 연출을 끊지 않게. */
+const SKIP_AFTER_MS = 350;
 // ─── GameController ────────────────────────────────────────────────────────
 class GameController {
     constructor() {
@@ -54,6 +56,8 @@ class GameController {
         this._afterExit = null;
         /** 결과 창이 떠 있으면 그것을 다시 띄우는 법 */
         this._showingResult = null;
+        /** 도는 연출을 건너뛰는 법. armed: 연출 도중에 눌렀고, 떼면 건너뛴다. */
+        this._skip = null;
         /** 연출이 끝난 뒤의 일을 새 판이 시작되면 버리기 위한 번호 */
         this._round = 0;
         this.elMoves = req('moves-value');
@@ -65,6 +69,7 @@ class GameController {
         this.elPause = req('btn-pause');
         this.start$ = req('start-overlay');
         this.renderer.onLand = f => this._onLand(f);
+        this.renderer.onBeat = (beat, n) => this._onBeat(beat, n);
         this.input = new InputHandler(this.canvas, this.game, this.renderer, {
             onNewGame: () => this._requestNewGame(),
             onUndo: () => this._undo(),
@@ -148,7 +153,11 @@ class GameController {
             if (!hidden)
                 this._draw();
         });
-        this.canvas.addEventListener('pointerdown', () => this.sound.init());
+        this.canvas.addEventListener('pointerdown', () => { this.sound.init(); this._armSkip(); });
+        this.canvas.addEventListener('pointerup', () => this._doSkip());
+        window.addEventListener('keydown', e => { if (!['Control', 'Alt', 'Meta', 'Shift', 'Tab'].includes(e.key))
+            this._armSkip(); });
+        window.addEventListener('keyup', () => this._doSkip());
     }
     // ── 설정 ────────────────────────────────────────────────────────────────
     /** 설정 값을 화면과 소리에 입힌다. */
@@ -245,6 +254,7 @@ class GameController {
         this._exitOpen = false;
         this._afterExit = this._showingResult = null;
         this._ending = false;
+        this._skip = null;
         this._stopAuto();
         this._stopTimer();
         this.sound.init();
@@ -332,18 +342,18 @@ class GameController {
         ], () => this._resume());
     }
     _requestGiveUp() {
+        this.renderer.prepareBurn();
         this.ui.ask('jihee_ask', '이 판을 포기할까요? 하던 판은 저장되지 않아요.', [
             { label: '계속하기', kind: 'go', run: () => this._resume() },
             { label: '포기', kind: 'stop', run: () => this._onFail() },
         ], () => this._resume());
     }
-    /** 다시 하기 실행: 카드가 모두 날아간 다음 같은 배열로 다시 시작한다. */
+    /** 다시 하기 실행: 카드를 한 더미로 걷은 다음 같은 배열로 다시 시작한다. */
     _doRestart() {
         this.ui.close();
         this._ending = true;
         this._forgetSave();
-        this.sound.play('back');
-        this._finish(FAIL_CAP_MS, done => this.renderer.startFailEffect(this.game, done), () => this._unlessExiting(() => this._restartSameDeal()));
+        this._finish(FAIL_CAP_MS, done => this.renderer.startSweepEffect(this.game, done), () => this._unlessExiting(() => this._restartSameDeal()));
         this._updateUI();
     }
     /**
@@ -357,16 +367,33 @@ class GameController {
             if (over || round !== this._round)
                 return;
             over = true;
+            this._skip = null;
             then();
         };
-        window.setTimeout(() => {
+        /** 연출을 버리고 바로 넘어간다. */
+        const cut = () => {
             if (over || round !== this._round)
                 return;
             this.renderer.stopEffects();
+            this.sound.stopBurn();
             this.ui.clearStamp();
             once();
-        }, capMs);
+        };
+        window.setTimeout(cut, capMs);
+        this._skip = { from: performance.now() + SKIP_AFTER_MS, armed: false, run: cut };
         start(once);
+    }
+    /**
+     * 연출 도중에 판이나 글쇠를 누르면 건너뛴다. 누를 때가 아니라 뗄 때 넘어간다:
+     * 누르는 순간에 결과 창이 뜨면, 이어지는 뗌이나 글쇠의 되풀이가 그 창의 단추를 누를 수 있다.
+     */
+    _armSkip() {
+        if (this._skip && !this.ui.isOpen && performance.now() >= this._skip.from)
+            this._skip.armed = true;
+    }
+    _doSkip() {
+        if (this._skip?.armed && !this.ui.isOpen)
+            this._skip.run();
     }
     /**
      * LFSR 을 전진시켜 다음 게임 번호를 고르고 새 상태를 저장한다 (풀 수 없는 판은 제외).
@@ -582,8 +609,8 @@ class GameController {
             if (this.game.state !== 'win')
                 this._suitDone(f);
         }
-        if (this.settings.vibrate && f.last)
-            navigator.vibrate?.(buzzMs(s));
+        if (f.last)
+            this._buzz(s);
     }
     _suitDone(f) {
         this.sound.play('finish', 1, 0.8);
@@ -600,22 +627,35 @@ class GameController {
         this._stopAuto();
         this._forgetSave();
         this._ending = true;
-        const round = this._round;
-        const later = (ms, run) => {
-            window.setTimeout(() => { if (round === this._round)
-                run(); }, ms);
-        };
         const show = (done) => this.renderer.whenLanded(() => {
-            this.sound.play('win');
-            const L = this.renderer.getLayout();
-            if (this.settings.fx)
-                this.ui.stamp('suits', L.W / 2, L.H * 0.55, Math.min(L.W, L.H) * 0.8, WIN_STAMP_MS);
-            later(this.settings.fx ? WIN_STAMP_MS * 0.55 : 0, () => {
-                this.renderer.startWinEffect(this.game, () => later(200, done));
-                this._draw();
-            });
+            if (!this.settings.fx)
+                this.sound.play('win'); // 연출이 있으면 터지는 순간에 난다
+            this.renderer.startWinEffect(this.game, done);
+            this._draw();
         });
         this._finish(WIN_CAP_MS, show, () => this._unlessExiting(() => this._showResult(true)));
+    }
+    _buzz(s) { if (this.settings.vibrate)
+        navigator.vibrate?.(buzzMs(s)); }
+    /** 끝의 연출이 알려 주는 순간에 소리와 진동, 도장을 맞춘다. */
+    _onBeat(beat, n) {
+        if (beat === 'bounce')
+            this.sound.play(n % 2 ? 'place1' : 'place2', 0.9 + n * 0.03, 0.55); // 튕길수록 음이 오른다
+        else if (beat === 'gather')
+            this.sound.play('shuffle', 1.1, 0.8);
+        else if (beat === 'sweep')
+            this.sound.play('back');
+        else if (beat === 'burn') {
+            this.sound.burn();
+            this._buzz(1);
+        }
+        else {
+            const L = this.renderer.getLayout();
+            this.sound.play('win');
+            this.sound.play('slam', 0.8);
+            this._buzz(2);
+            this.ui.stamp('suits', L.W / 2, L.H / 2, Math.min(L.W, L.H) * 0.92, WIN_STAMP_MS);
+        }
     }
     /** 패배(포기) 이펙트 */
     _onFail() {
@@ -625,8 +665,7 @@ class GameController {
         this.input.clearSelection();
         this.game.giveUp();
         this._ending = true;
-        this.sound.play('lose');
-        this._finish(FAIL_CAP_MS, done => this.renderer.startFailEffect(this.game, done), () => this._unlessExiting(() => this._showResult(false)));
+        this._finish(FAIL_CAP_MS, done => this.renderer.startFailEffect(this.game, done), () => { this.sound.play('lose'); this._unlessExiting(() => this._showResult(false)); });
         this._updateUI();
     }
     _showResult(won) {

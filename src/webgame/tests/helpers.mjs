@@ -13,6 +13,14 @@ import { FreecellGame } from '../dist/freecell.js';
 import { InputHandler } from '../dist/input.js';
 import { Renderer } from '../dist/renderer.js';
 
+// 연출은 작은 캔버스에 미리 그려 둔다. 시험에서는 아무 부름이나 받는 가짜면 된다.
+globalThis.document ??= { createElement: () => ({
+  width: 0, height: 0,
+  getContext() { return this.ctx ??= new Proxy({ canvas: this }, {
+    get: (o, k) => (k in o ? o[k] : k === 'createImageData' ? (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }) : /Gradient$/.test(k) ? () => ({ addColorStop() {} }) : () => {}),
+  }); },
+}) };
+globalThis.window ??= { devicePixelRatio: 1 };
 // 무늬 도형은 브라우저의 것이다. 시험에서는 모양이 필요 없다.
 globalThis.Path2D ??= class { constructor() { return new Proxy(this, { get: () => () => {} }); } };
 

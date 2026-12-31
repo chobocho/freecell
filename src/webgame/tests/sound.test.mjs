@@ -36,8 +36,9 @@ function installFakeAudio(state = 'running', resume = 'ok') {
     suspend() { this.state = 'suspended'; return Promise.resolve(); }
     decodeAudioData() { return Promise.resolve({ duration: 1 }); }
     createBufferSource() {
-      return { playbackRate: {}, connect: () => ({ connect() {} }), start: () => { this.started++; }, stop() {} };
+      return { playbackRate: {}, connect: () => ({ connect() {} }), start: () => { this.started++; }, stop: () => { this.stopped = (this.stopped ?? 0) + 1; } };
     }
+    createBuffer(_ch, n) { const d = new Float32Array(n); return this.buffer = { getChannelData: () => d }; }
     createGain() {
       return { gain: { value: 1, setTargetAtTime() {} }, connect: () => ({ connect() {} }) };
     }
@@ -132,4 +133,23 @@ test('setVisible: 가려지면 멈추고, 돌아오면 잇는다', async () => {
   assertEqual(created[0].state, 'suspended');
   s.setVisible(true);
   assertEqual(created[0].state, 'running');
+});
+
+suite('SoundManager - 타는 소리');
+
+test('burn: 효과음을 켰을 때만 나고, 소리는 찢어지지 않으며, 건너뛰면 한 번만 끊는다', async () => {
+  const created = installFakeAudio('running');
+  const s = new SoundManager();
+  s.burn();                                                     // 소리를 켜기 전에 불러도 괜찮다
+  s.init(); await ready();
+  s.sfx = false; s.burn();
+  assertEqual(created[0].started, 0);
+  s.sfx = true; s.burn();
+  assertEqual(created[0].started, 1);
+  const d = created[0].buffer.getChannelData(0);
+  const peak = d.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
+  assert(peak > 0.05 && peak <= 1, `가장 큰 값 ${peak}`);
+  assert(Math.abs(d[0]) < 0.01 && Math.abs(d.at(-1)) < 0.01, '처음과 끝이 조용해 툭 소리가 나지 않는다');
+  s.stopBurn(); s.stopBurn();
+  assertEqual(created[0].stopped, 1);
 });
