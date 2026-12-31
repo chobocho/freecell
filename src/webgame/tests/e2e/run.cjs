@@ -3,11 +3,13 @@
 const { chromium, devices } = require('playwright');
 const assert = require('node:assert/strict');
 const path = require('path');
-const URL_ = 'file://' + path.resolve(__dirname, '../../../../release/index.html');
+const { pathToFileURL } = require('node:url');
+const fileUrl = (...p) => pathToFileURL(path.resolve(__dirname, ...p)).href;      // 윈도우의 C:\ 도 맞게 적는다
+const URL_ = fileUrl('../../../../release/index.html');
 const SHOTS = process.argv[2];
 
 (async () => {
-  const at = f => import(path.resolve(__dirname, '../../dist', f));
+  const at = f => import(fileUrl('../../dist', f));
   const [{ calcLayout, columnYs }, { FreecellGame }, { solve, layoutFromGameNumber }, { DeckIndex: D }] =
     await Promise.all(['layout.js', 'freecell.js', 'solver.js', 'deck.js'].map(at));
   const browser = await chromium.launch();
