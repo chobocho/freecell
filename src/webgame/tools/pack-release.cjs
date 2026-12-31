@@ -44,6 +44,7 @@ const css = fs.readFileSync(path.join(ROOT, 'css/style.css'), 'utf8')
 const js = fs.readFileSync(jsPath, 'utf8').replace(/^\/\/# sourceMappingURL=.*$/gm, '');
 let html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
 html = replaceOnce(html, /<link rel="icon" href="([^"]+)">/, (_m, rel) => `<link rel="icon" href="${dataUri(rel)}">`, 'icon link');
+html = replaceOnce(html, /(<div id="splash"><img src=")([^"]+)/, (_m, head, rel) => head + dataUri(rel), 'start logo');
 html = replaceOnce(html, /<link rel="stylesheet" href="css\/style\.css">/, () => `<style>\n${css}</style>`, 'stylesheet link');
 html = replaceOnce(html, /<script type="module" src="dist\/main\.js"><\/script>/,
   () => `<script>globalThis.FREECELL_ASSETS=${JSON.stringify(assets)};</script>\n<script>\n${inlineJs(js)}</script>`, 'main script');

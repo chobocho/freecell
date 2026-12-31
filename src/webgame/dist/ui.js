@@ -10,7 +10,7 @@ import { parseGameNumber } from './gamenumber.js';
 import { HELP, isJihee } from './help.js';
 import { MAX_GAME_NUMBER } from './lfsr.js';
 import { BACKGROUNDS, FRONTS, backgroundOf, bgImage, frontCell, frontOf } from './theme.js';
-export const VERSION = '2.1.0';
+export const VERSION = '2.2.0';
 /** 작은 요소 하나. on 으로 시작하는 것은 이벤트, class 는 className. */
 export function h(tag, props = {}, ...kids) {
     const el = document.createElement(tag);
@@ -204,7 +204,7 @@ export class Ui {
             b.setAttribute('aria-pressed', String(s[key]));
             return b;
         };
-        this.show(h('div', { class: 'sheet' }, h('div', { class: 'bar' }, h('h2', {}, '설정'), this.iconButton('close', '닫기', act.close)), h('div', { class: 'body' }, h('div', { class: 'toggles' }, toggle('sfx', '효과음'), toggle('music', '음악'), toggle('vibrate', '진동'), toggle('fx', '이펙트')), h('button', { class: 'row', 'data-row': 'look', onclick: () => { this.click(); this.look(s, act.change, again); } }, '화면 꾸미기', h('small', {}, `${backgroundOf(s.bg).name} · ${frontOf(s.front).name}`), icon('next')), h('div', { class: 'pairs' }, this.button('도움말', 'ghost', act.help), playing ? this.button('이 판 포기', 'stop', act.giveUp) : this.button('닫기', 'ghost', act.close)), h('p', { class: 'version' }, `버전 ${VERSION}`))), act.close, 440);
+        this.show(h('div', { class: 'sheet' }, h('div', { class: 'bar' }, h('h2', {}, '설정'), this.iconButton('close', '닫기', act.close)), h('div', { class: 'body' }, h('div', { class: 'toggles' }, toggle('sfx', '효과음'), toggle('music', '음악'), toggle('vibrate', '진동'), toggle('fx', '이펙트'), toggle('logo', '시작 로고')), h('button', { class: 'row', 'data-row': 'look', onclick: () => { this.click(); this.look(s, act.change, again); } }, '화면 꾸미기', h('small', {}, `${backgroundOf(s.bg).name} · ${frontOf(s.front).name}`), icon('next')), h('div', { class: 'pairs' }, this.button('도움말', 'ghost', act.help), playing ? this.button('이 판 포기', 'stop', act.giveUp) : this.button('닫기', 'ghost', act.close)), h('p', { class: 'version' }, `버전 ${VERSION}`))), act.close, 440);
     }
     /** 화면 꾸미기: 고르는 대로 바로 바뀐다. */
     look(s, change, back) {

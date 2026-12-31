@@ -5,7 +5,7 @@ import { BACKGROUNDS, FRONTS } from './theme.js';
 export const SETTINGS_KEY = 'freecell.settings';
 /** 처음 켰을 때의 값. 여덟 줄이라 카드가 작으므로 숫자가 큰 앞면으로 시작한다. */
 export function defaultSettings(reducedMotion = false) {
-    return { bg: 'felt', front: 'big', sfx: true, music: false, vibrate: true, fx: !reducedMotion };
+    return { bg: 'felt', front: 'big', sfx: true, music: false, vibrate: true, fx: !reducedMotion, logo: true };
 }
 /** 저장된 글자를 읽는다. 모르는 값이나 깨진 값은 그 항목만 기본값으로 돌린다. */
 export function parseSettings(text, base) {
@@ -20,7 +20,7 @@ export function parseSettings(text, base) {
     const flag = (key) => typeof raw[key] === 'boolean' ? raw[key] : base[key];
     return {
         bg: pick('bg', BACKGROUNDS), front: pick('front', FRONTS),
-        sfx: flag('sfx'), music: flag('music'), vibrate: flag('vibrate'), fx: flag('fx'),
+        sfx: flag('sfx'), music: flag('music'), vibrate: flag('vibrate'), fx: flag('fx'), logo: flag('logo'),
     };
 }
 export function loadSettings() {

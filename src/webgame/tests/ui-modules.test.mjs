@@ -96,8 +96,10 @@ test('비행: 도중에 다시 옮기면 날던 자리에서 이어지고, 같�
 
 test('설정: 모르는 값과 깨진 글자는 그 항목만 기본값', () => {
   const base = defaultSettings();
-  assert.deepEqual(base, { bg: 'felt', front: 'big', sfx: true, music: false, vibrate: true, fx: true });
+  assert.deepEqual(base, { bg: 'felt', front: 'big', sfx: true, music: false, vibrate: true, fx: true, logo: true });
   assert.equal(defaultSettings(true).fx, false);
+  assert.equal(parseSettings('{"logo":false}', base).logo, false);
+  assert.equal(parseSettings('{"fx":true}', base).logo, true);           // 로고가 없던 때의 저장
   assert.deepEqual(parseSettings('{깨짐', base), base);
   assert.deepEqual(parseSettings(null, base), base);
   assert.deepEqual(parseSettings('{"bg":"blue","front":"없음","sfx":"네","music":true}', base), { ...base, bg: 'blue', music: true });

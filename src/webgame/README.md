@@ -14,6 +14,7 @@ Android FreeCell 게임을 HTML5 Canvas + TypeScript로 포팅한 웹 버전입�
 - **반응형 레이아웃** — Galaxy Z Fold 7 접힘(≈360px)부터 데스크톱까지 대응
 - **멀티 입력** — 마우스 드래그앤드롭 / 터치 드래그앤드롭 / 키보드 전용 플레이. 카드는 손가락이 아니라 카드가 겹친 자리에 놓임
 - **손맛** — 카드가 날아가 놓이고, 올릴 때 튀는 빛과 소리, 무늬 하나를 다 올리면 큰 효과. 이펙트·진동은 설정에서 끔
+- **시작 로고** — 켤 때 약 2초. 아무 데나 누르거나 글쇠를 누르면 넘어감. 설정에서 끌 수 있음
 - **꾸미기** — 카드 앞면 3가지(큰 숫자 / 그림 / 클래식), 배경 2가지(초록 / 파란 펠트)
 - **말풍선 도움말** — 지희가 묻고 보희가 답하는 10쪽. 적힌 수와 ○/✕ 예시는 시험이 진짜 규칙과 견줌
 - **뒤로 가기** — 열린 창부터 닫고, 닫을 것이 없으면 나갈지 물음
@@ -60,6 +61,7 @@ AAB 빌드가 `lintVitalRelease`의 `MainActivity must extend android.app.Activi
 ```bash
 npm ci && npx tsc && node --test tests/*.test.mjs   # 단위 시험
 node tests/e2e/run.cjs [찍을 폴더]                    # 진짜 브라우저로 두어 이기기 (Playwright 필요)
+node tests/e2e/logo.cjs                               # 시작 로고
 node tests/e2e/shots.cjs <찍을 폴더>                  # 화면 크기 11가지 찍기
 node tests/e2e/back.cjs                              # 뒤로 가기 (Xvfb, xdotool 필요)
 ```
@@ -137,6 +139,7 @@ webgame/
 │   ├── gamenumber.ts # 게임 번호 칸 읽기
 │   ├── settings.ts / theme.ts / assets.ts  # 설정 저장, 꾸미기 목록, 에셋 읽기
 │   ├── leave.ts      # 뒤로 가기와 나가기
+│   ├── splash.ts     # 시작 로고 걷기
 │   ├── storage.ts    # IndexedDB 자동저장
 │   └── main.ts       # GameController (통합)
 ├── scripts/

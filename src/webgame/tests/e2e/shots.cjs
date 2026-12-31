@@ -15,6 +15,7 @@ fs.mkdirSync(OUT, { recursive: true });
       page.on('request', r => { if (/^(https?|file):/.test(r.url()) && r.url() !== URL) bad.push('request ' + r.url()); });
       page.setDefaultTimeout(8000);
       await page.goto(URL); await page.waitForTimeout(500);
+      await shot('0logo'); await page.click('#splash'); await page.waitForSelector('#splash', { state: 'detached' });
       /** 눌러야 할 것이 화면 안에 있고 서로 7px 넘게 떨어져 있는가 */
       const check = async (name, scrollOk) => {
         const r = await page.evaluate(() => {

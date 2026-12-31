@@ -142,6 +142,19 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .go-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: start; }
 .go-row:has(.error:not([hidden])) { grid-template-columns: 1fr; }
 
+/* 시작 로고. 바탕은 그림의 바탕색을 그림의 가운데에서 잰 거리대로 옮긴 것이라, 그림의 흐린 가장자리가 그 안에 묻힌다. */
+#splash {
+  --w: min(1000px, 104vw, 125vh); --w: min(1000px, 104vw, 125dvh);        /* 그림의 바깥 5%는 바탕뿐이라 화면보다 조금 커도 된다 */
+  position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; overflow: hidden; cursor: pointer; transition: opacity .25s;
+  background: #09311f radial-gradient(circle at center, #105030 calc(var(--w) * .367), #0e482c calc(var(--w) * .433), #0c4028 calc(var(--w) * .5), #0b3823 calc(var(--w) * .567), #09321f calc(var(--w) * .64));
+}
+#splash.out { opacity: 0; }
+/* 떠오르며 아주 조금씩 커진다. 이 애니메이션의 길이가 곧 로고가 머무는 시간이다. 투명도와 크기만 바꾸므로 스크립트를 읽느라 바빠도 끊기지 않는다. */
+#splash img { grid-area: 1 / 1; width: var(--w); max-width: none; height: auto; pointer-events: none; animation: splash 2s both; }
+@keyframes splash { 0% { opacity: 0; transform: scale(.92); animation-timing-function: cubic-bezier(.33, .67, .67, 1); } 20% { opacity: 1; transform: scale(.98); } 100% { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { #splash img { animation-name: splash-still; } }
+@keyframes splash-still { 0% { opacity: 0; } 20%, 100% { opacity: 1; } }
+
 /* 시작 화면 */
 #app:has(~ #start-overlay:not(.hidden)) #btn-exit { visibility: hidden; }      /* 시작 화면의 것과 이중으로 비치지 않게 */
 .corner { position: absolute; top: calc(8px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); background: var(--glass); }
@@ -224,6 +237,12 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .toggle { display: flex; align-items: center; justify-content: space-between; min-height: 48px; padding: 0 13px; border-radius: 13px; background: rgba(255, 255, 255, .08); border: 1px solid var(--line); font-size: 16px; font-weight: 700; }
 .toggle::after { content: ''; width: 42px; height: 24px; border-radius: 12px; background: radial-gradient(circle at 12px 12px, #fff 8.5px, transparent 9.5px) #596078; }
 .toggle[aria-pressed=true]::after { background: radial-gradient(circle at 30px 12px, #fff 8.5px, transparent 9.5px) var(--go); }
+.toggle:last-child { grid-column: 1 / -1; }                      /* 다섯 개라 마지막은 한 줄을 다 쓴다 */
+/* 낮은 화면에서는 셋과 둘, 두 줄로 놓아 스크롤 없이 다 보인다. */
+@media (max-height: 480px) and (min-width: 560px) {
+  #panel:has(.toggles) { width: min(560px, 100%); }
+  .toggles { grid-template-columns: repeat(6, 1fr); } .toggle { grid-column: span 2; } .toggle:nth-child(n + 4) { grid-column: span 3; }
+}
 .row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 50px; padding: 5px 13px; border-radius: 13px; background: rgba(255, 255, 255, .08); border: 1px solid var(--line); font-size: 16px; font-weight: 700; text-align: left; }
 .row small { flex: 1; text-align: right; font-size: 14px; font-weight: 400; color: rgba(255, 255, 255, .8); }
 .row svg { width: 18px; height: 18px; flex: none; }
