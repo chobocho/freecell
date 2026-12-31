@@ -7,8 +7,10 @@ import android.content.DialogInterface;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.webkit.JavascriptInterface;
 import android.webkit.JsResult;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
@@ -68,10 +70,32 @@ public class MainActivity extends AppCompatActivity {
         });
     }
 
+    /** 게임이 앱에 부탁하는 통로. 약속은 웹 게임의 src/leave.ts 에 있다. 앱에 든 우리 페이지만 열므로 안전하다. */
+    private class GameBridge {
+        /** WebView 의 스레드에서 불린다. */
+        @JavascriptInterface
+        public void postMessage(String message) {
+            if ("exit".equals(message)) {
+                runOnUiThread(MainActivity.this::finish);
+            }
+        }
+    }
+
+    /** 앱을 닫은 뒤에 게임의 음악과 타이머가 남지 않도록 WebView 를 없앤다. */
+    @Override
+    protected void onDestroy() {
+        WebView webview = findViewById(R.id.gameview);
+        ((ViewGroup) webview.getParent()).removeView(webview);
+        webview.destroy();
+        super.onDestroy();
+    }
+
     private void initWebView() {
         WebView webview = (WebView) findViewById(R.id.gameview);
         webview.getSettings().setJavaScriptEnabled(true);
         webview.getSettings().setDomStorageEnabled(true);
+        // 페이지를 불러오기 전에 넣어야 첫 페이지부터 window.FreecellApp 이 보인다.
+        webview.addJavascriptInterface(new GameBridge(), "FreecellApp");
         webview.loadUrl("file:///android_asset/index.html");
 
         webview.setWebChromeClient(new WebChromeClient() {

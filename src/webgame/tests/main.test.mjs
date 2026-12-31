@@ -230,6 +230,19 @@ test('나가기는 "종료"라고 묻는다: "닫기"는 창만 닫는 말로 �
   assertEqual(clocks(), 1, '이어서 둔다');
 });
 
+test('앱 안에서 "종료"를 누르면 앱에 닫아 달라고 한 번 알린다', () => {
+  const sent = [];
+  window.FreecellApp = { postMessage: m => sent.push(m) };
+  try {
+    newGame(1);
+    el('btn-exit').click();
+    assertEqual(sent.length, 0, '묻는 동안에는 알리지 않는다');
+    press('종료');
+    advance(1000);
+    assertEqual(sent.join(), 'exit', '앱에 간 말');
+  } finally { delete window.FreecellApp; }
+});
+
 suite('게임 번호 칸');
 
 test('범위 밖·풀 수 없는 번호는 알리고 창에 머문다. Enter 로도 시작한다', () => {

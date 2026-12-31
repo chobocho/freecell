@@ -52,8 +52,17 @@ export function guardBack(onBack: () => void): void {
   });
 }
 
-/** 정말 나간다. 앞 페이지가 없으면(새 탭, 홈 화면) 바닥에 멈추고 stuck 을 부른다: 한 번 더 뒤로 가면 닫힌다. */
+/** 안드로이드 앱이 페이지에 넣어 주는 통로(MainActivity.java). 브라우저에는 없다. 'exit' 는 앱을 닫아 달라는 말이다. */
+interface AppBridge { postMessage(message: string): void }
+const appBridge = (): AppBridge | undefined => (window as unknown as { FreecellApp?: AppBridge }).FreecellApp;
+
+/**
+ * 정말 나간다. 앱 안에서는 앱에 닫아 달라고 한다: WebView 는 window.close() 로 닫히지 않는다.
+ * 브라우저에서 앞 페이지가 없으면(새 탭, 홈 화면) 바닥에 멈추고 stuck 을 부른다: 한 번 더 뒤로 가면 닫힌다.
+ */
 export function leavePage(stuck: () => void): void {
+  const app = appBridge();
+  if (app) { app.postMessage('exit'); return; }
   // 단추의 누름이 끝난 다음에 한다. 바로 하면 뒤따르는 click 이 칸을 다시 채운다.
   window.setTimeout(() => {
     leaving = true;

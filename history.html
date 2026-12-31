@@ -30,5 +30,16 @@
      단위 시험 실패·갈라진 브랜치·<code>gradlew help</code>에서는 번호가 바뀌지 않았습니다. 스토어에는 올리지 않았습니다.</p>
 </div>
 
+<div class="entry">
+  <h2>웹게임 2.2.5와 안드로이드 앱: "종료"를 누르면 앱이 닫히게</h2>
+  <p class="date">2027-01-01</p>
+  <ul>
+    <li>원인: 게임은 <code>window.close()</code>로 닫으려 했지만, 앱의 WebView에는 그것을 받아 앱을 끝내는 연결이 없었습니다.</li>
+    <li>앱이 게임에 <code>FreecellApp</code> 통로를 넣어 주고, 게임은 "종료"에서 <code>postMessage('exit')</code>를 보냅니다. 브라우저에서는 전과 같습니다.</li>
+    <li>앱을 닫을 때 WebView도 없애 음악과 타이머가 남지 않게 했습니다.</li>
+  </ul>
+  <p>검증: 단위 시험 261/261(1개 더함), 코드 축소를 거친 릴리스 APK 빌드. 전화기에서는 무선 연결이 끊겨 아직 확인하지 못했습니다.</p>
+</div>
+
 </body>
 </html>

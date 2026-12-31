@@ -56,8 +56,17 @@ export function guardBack(onBack) {
             onBack(); // 앞으로 가기는 물러나는 것이 아니다
     });
 }
-/** 정말 나간다. 앞 페이지가 없으면(새 탭, 홈 화면) 바닥에 멈추고 stuck 을 부른다: 한 번 더 뒤로 가면 닫힌다. */
+const appBridge = () => window.FreecellApp;
+/**
+ * 정말 나간다. 앱 안에서는 앱에 닫아 달라고 한다: WebView 는 window.close() 로 닫히지 않는다.
+ * 브라우저에서 앞 페이지가 없으면(새 탭, 홈 화면) 바닥에 멈추고 stuck 을 부른다: 한 번 더 뒤로 가면 닫힌다.
+ */
 export function leavePage(stuck) {
+    const app = appBridge();
+    if (app) {
+        app.postMessage('exit');
+        return;
+    }
     // 단추의 누름이 끝난 다음에 한다. 바로 하면 뒤따르는 click 이 칸을 다시 채운다.
     window.setTimeout(() => {
         leaving = true;
