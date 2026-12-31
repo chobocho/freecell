@@ -3,6 +3,7 @@ import { Renderer } from './renderer.js';
 import { InputHandler } from './input.js';
 import { SoundManager } from './sound.js';
 import { guardBack, leavePage } from './leave.js';
+import { runSplash } from './splash.js';
 import { GameStorage, formatSavedAt } from './storage.js';
 import { DeckIndex, TableauDeck } from './deck.js';
 import { CardNumber } from './card.js';
@@ -32,6 +33,7 @@ class GameController {
     constructor() {
         this.game = new FreecellGame();
         this.sound = new SoundManager();
+        this.splash = null;
         this.storage = new GameStorage();
         this.settings = loadSettings();
         this.ui = new Ui(() => { this.sound.init(); this.sound.play('click'); });
@@ -87,7 +89,12 @@ class GameController {
         });
     }
     // ── 초기화 ─────────────────────────────────────────────────────────────
-    async start() {
+    start() {
+        const ready = this._load();
+        this.splash = runSplash(ready);
+        return ready;
+    }
+    async _load() {
         try {
             const v = localStorage.getItem(LEVEL_KEY);
             if (isLevel(v))
@@ -437,6 +444,10 @@ class GameController {
     // ── 뒤로가기와 나가기 ──────────────────────────────────────────────────
     /** 브라우저의 뒤로가기: 열린 창부터 한 단계씩 닫고, 닫을 것이 없으면 나갈지 묻는다. */
     _goBack() {
+        if (this.splash?.up) {
+            this.splash.skip();
+            return;
+        }
         if (!this.ui.isOpen)
             this._askExit();
         else if (this.ui.canGoBack)

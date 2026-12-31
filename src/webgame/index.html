@@ -9,6 +9,11 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
+  <!-- 시작 로고. 게임의 스크립트(배포본에서는 수 MB)보다 앞에 두어, 그것을 읽는 동안 먼저 보인다. 걷는 일은 splash.ts 가 한다. -->
+  <div id="splash"><img src="asset/ui/logo.webp" alt="프리셀" width="1200" height="1000"></div>
+  <!-- 설정에서 껐으면 그려지기 전에 치운다. 저장이 없거나 깨졌으면 예외로 빠져 로고가 남는다. -->
+  <script>try { if (JSON.parse(localStorage.getItem('freecell.settings')).logo === false) document.getElementById('splash').remove(); } catch (e) {}</script>
+
   <!-- 아이콘: 이모지는 기기마다 모양이 달라 도형으로 그린다 -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <symbol id="i-new" viewBox="0 0 24 24"><rect x="3" y="6" width="11" height="15" rx="2"/><path d="M9 3h9a2 2 0 0 1 2 2v12M8.5 11v5M6 13.5h5"/></symbol>

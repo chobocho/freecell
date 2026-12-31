@@ -84,7 +84,8 @@ export function install() {
     matchMedia: () => ({ matches: false }),
     location: { href: 'file:///' }, history: { state: null, pushState: noop, replaceState: noop, go: noop },
     document: {
-      getElementById: el, addEventListener: noop, visibilityState: 'visible', hidden: false, activeElement: null,
+      // 시작 로고는 끈 화면으로 친다
+      getElementById: id => (id === 'splash' ? null : el(id)), addEventListener: noop, visibilityState: 'visible', hidden: false, activeElement: null,
       createElement: tag => new (tag === 'input' ? Input : El)(tag), createElementNS: (_ns, tag) => new El(tag),
       querySelector: sel => (sel.includes('[data-levels]') ? levels : null), querySelectorAll: () => [],
       documentElement: new El('html'),

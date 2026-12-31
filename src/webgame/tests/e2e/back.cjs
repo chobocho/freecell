@@ -7,7 +7,7 @@ run('back e2e', {
     if (q.url !== '/') { r.writeHead(404); r.end(); return; }
     r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); fs.createReadStream(PAGE).pipe(r);
   },
-  init: () => { if (!localStorage.getItem('freecell.settings')) localStorage.setItem('freecell.settings', '{"sfx":false}'); },
+  init: () => { if (!localStorage.getItem('freecell.settings')) localStorage.setItem('freecell.settings', '{"sfx":false,"logo":false}'); },
   // 지금 어디인가: 창의 종류, 시작 화면, 판. 누를 수 있는 곳은 보이는 단추 모두다.
   probe: () => {
     const shown = id => !document.getElementById(id).classList.contains('hidden');

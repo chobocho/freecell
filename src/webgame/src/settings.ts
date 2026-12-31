@@ -11,13 +11,15 @@ export interface Settings {
   vibrate: boolean;
   /** 카드가 날고 내리꽂히는 연출. 끄면 기다림도 없다. */
   fx:      boolean;
+  /** 켤 때 나오는 로고. index.html 의 작은 스크립트도 이 이름으로 읽는다. */
+  logo:    boolean;
 }
 
 export const SETTINGS_KEY = 'freecell.settings';
 
 /** 처음 켰을 때의 값. 여덟 줄이라 카드가 작으므로 숫자가 큰 앞면으로 시작한다. */
 export function defaultSettings(reducedMotion = false): Settings {
-  return { bg: 'felt', front: 'big', sfx: true, music: false, vibrate: true, fx: !reducedMotion };
+  return { bg: 'felt', front: 'big', sfx: true, music: false, vibrate: true, fx: !reducedMotion, logo: true };
 }
 
 /** 저장된 글자를 읽는다. 모르는 값이나 깨진 값은 그 항목만 기본값으로 돌린다. */
@@ -29,10 +31,10 @@ export function parseSettings(text: string | null, base: Settings): Settings {
   } catch { /* 깨진 저장은 버린다 */ }
   const pick = (key: 'bg' | 'front', list: readonly { id: string }[]): string =>
     list.some(x => x.id === raw[key]) ? raw[key] as string : base[key];
-  const flag = (key: 'sfx' | 'music' | 'vibrate' | 'fx'): boolean => typeof raw[key] === 'boolean' ? raw[key] as boolean : base[key];
+  const flag = (key: 'sfx' | 'music' | 'vibrate' | 'fx' | 'logo'): boolean => typeof raw[key] === 'boolean' ? raw[key] as boolean : base[key];
   return {
     bg: pick('bg', BACKGROUNDS), front: pick('front', FRONTS),
-    sfx: flag('sfx'), music: flag('music'), vibrate: flag('vibrate'), fx: flag('fx'),
+    sfx: flag('sfx'), music: flag('music'), vibrate: flag('vibrate'), fx: flag('fx'), logo: flag('logo'),
   };
 }
 

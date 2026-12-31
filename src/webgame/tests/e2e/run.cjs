@@ -21,6 +21,7 @@ const SHOTS = process.argv[2];
     // 그린 횟수를 센다
     await page.addInitScript(() => { const raf = requestAnimationFrame; window.__frames = 0; window.__still = () => new Promise(ok => { const n = window.__frames; raf(() => raf(() => raf(() => ok(n === window.__frames)))); }); window.requestAnimationFrame = f => raf(t => { window.__frames++; f(t); }); });
     await page.goto(URL_);
+    await page.click('#splash'); await page.waitForSelector('#splash', { state: 'detached' });     // 시작 로고를 눌러 넘긴다(logo.cjs 가 따로 본다)
     await page.waitForFunction(() => document.querySelector('#bg').style.backgroundImage);
     const g = { page, ctx, errors, shadow: new FreecellGame() };
     g.moves = async () => Number(await page.textContent('#moves-value'));
@@ -168,9 +169,9 @@ const SHOTS = process.argv[2];
     assert.match(await page.textContent('[data-row=look]'), /파란 펠트 · 클래식/);
     await page.click('.toggle:has-text("효과음")'); await page.click('.toggle:has-text("음악")'); await page.waitForTimeout(300);
     await page.keyboard.press('Escape');
-    await page.reload(); await page.waitForTimeout(500);
+    await page.reload(); await page.click('#splash'); await page.waitForSelector('#splash', { state: 'detached' });
     assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage['freecell.settings'])),
-      { bg: 'blue', front: 'classic', sfx: false, music: true, vibrate: true, fx: true });
+      { bg: 'blue', front: 'classic', sfx: false, music: true, vibrate: true, fx: true, logo: true });
     // 시작 화면의 글쇠: 숫자를 누르면 번호 칸에 적히고, Enter 로 시작한다
     await page.keyboard.press('1'); await page.keyboard.press('1'); await page.keyboard.type('982'); await page.keyboard.press('Enter');
     assert.match(await page.textContent('#start-overlay .error'), /풀 수 없는/); await page.keyboard.type('77'); await page.keyboard.press('Enter');

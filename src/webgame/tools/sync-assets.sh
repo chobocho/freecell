@@ -22,6 +22,8 @@ tile hwatu_assets/hwatu_tiles_128.png 2 asset/ui/wood.webp
 cp "$PACKS/solitaire_art_baked/"cards_{art,big}.webp asset/img/
 # 처음부터 쓰던 카드(클래식): 묶음 cards. 원본은 이 저장소의 img/ 다. 무손실 WebP 라 화소가 같다.
 ffmpeg -v error -y -i "$PACKS/cards/cards_256.png" -vf format=bgra -c:v libwebp -lossless 1 -compression_level 6 -quality 100 asset/img/cards_classic.webp
+# 시작 로고: index.html 의 <img> 하나만 쓰므로 asset/ui 에 둔다.
+cp "$PACKS/solitaire_art_baked/logo_freecell.webp" asset/ui/logo.webp
 # 한 무늬를 다 모았을 때와 이겼을 때의 이펙트: 묶음 onecard_art
 cp "$PACKS/onecard_art_baked/"art_fx_{star,suits}.webp asset/img/
 # 지희와 보희: 원화는 묶음 ultrapdf_art_src, 구운 것은 one_card 와 같은 그림이다.
