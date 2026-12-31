@@ -9,7 +9,8 @@
 /private_key.pepk
 /apk
 /log
-/src/cardgame/app/release/app-release.aab
+/src/cardgame/app/release/
+/src/freecell/out/
 
 # IDE 설정 (공통)
 .idea/
