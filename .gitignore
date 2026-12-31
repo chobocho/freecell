@@ -19,5 +19,8 @@
 /src/webgame/.idea/
 /src/webgame/CLAUDE.md
 /src/webgame/release/
+/src/webgame/node_modules/
+# build.sh 가 만드는 배포본
+/release/
 # FTP 비밀번호 포함 — 절대 커밋 금지
 /src/webgame/upload.sh

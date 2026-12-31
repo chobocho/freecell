@@ -143,7 +143,7 @@ function framesUntilFailDone(frameMs, maxFrames) {
     renderer.startFailEffect(game);
     for (let n = 1; n <= maxFrames; n++) {
       t += frameMs;
-      renderer.render(game, { isDragging: false, cards: [] }, 0);
+      renderer.render(game, { isDragging: false, cards: [] }, { selectedDeck: null, ctrlHeld: false });
       if (!renderer.isFailAnimating) return n;
     }
     return Infinity;

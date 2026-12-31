@@ -6,6 +6,9 @@ Freecell game
 
 # How to make
 
+- 웹 게임: `./build.sh` → `release/index.html` ([설명](src/webgame/README.md))
+- 안드로이드 앱: `./build-android.sh` (Windows: `build-android.bat`) → `output/`. 웹 게임 최신본을 만들어 앱에 넣고 빌드합니다. `--release`는 스토어용 AAB, `--all`은 둘 다
+
 # 1. Strecture
 
 ## 1.1 Class diagram of Freecell

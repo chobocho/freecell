@@ -2,6 +2,11 @@
 import { SoundManager } from '../dist/sound.js';
 import { suite, test, assert, assertEqual } from './helpers.mjs';
 
+// 소리 파일은 읽히기만 하면 된다: 푸는 것은 가짜 AudioContext 가 한다.
+globalThis.fetch = async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) });
+/** 소리를 다 읽을 때까지 */
+const ready = () => new Promise(r => setTimeout(r, 20));
+
 suite('SoundManager - 초기화 / suspended 컨텍스트 재개');
 
 /**
@@ -28,15 +33,13 @@ function installFakeAudio(state = 'running', resume = 'ok') {
       this.state = 'running';
       return Promise.resolve();
     }
-    createBuffer(_ch, length) {
-      const data = new Float32Array(length);
-      return { getChannelData: () => data };
-    }
+    suspend() { this.state = 'suspended'; return Promise.resolve(); }
+    decodeAudioData() { return Promise.resolve({ duration: 1 }); }
     createBufferSource() {
-      return { connect() {}, start: () => { this.started++; } };
+      return { playbackRate: {}, connect: () => ({ connect() {} }), start: () => { this.started++; }, stop() {} };
     }
     createGain() {
-      return { gain: { value: 1 }, connect() {} };
+      return { gain: { value: 1, setTargetAtTime() {} }, connect: () => ({ connect() {} }) };
     }
   };
   return created;
@@ -45,7 +48,7 @@ function installFakeAudio(state = 'running', resume = 'ok') {
 test('init: running 상태로 시작하면 resume 을 호출하지 않는다', async () => {
   const created = installFakeAudio('running');
   const s = new SoundManager();
-  await s.init();
+  s.init(); await ready();
   assertEqual(created.length, 1);
   assertEqual(created[0].resumeCalls, 0);
 });
@@ -53,7 +56,7 @@ test('init: running 상태로 시작하면 resume 을 호출하지 않는다', a
 test('init: suspended 상태로 시작하면(iOS Safari) 바로 resume 을 호출한다', async () => {
   const created = installFakeAudio('suspended');
   const s = new SoundManager();
-  await s.init();
+  s.init(); await ready();
   assertEqual(created[0].resumeCalls, 1);
   assertEqual(created[0].state, 'running');
 });
@@ -61,30 +64,24 @@ test('init: suspended 상태로 시작하면(iOS Safari) 바로 resume 을 호�
 test('init: resume 이 거부되어도 초기화는 끝나고 소리를 낼 수 있다', async () => {
   const created = installFakeAudio('suspended', 'reject');
   const s = new SoundManager();
-  await s.init();
-  s.play('card_place');
+  s.init(); await ready();
+  s.play('place1');
   assertEqual(created[0].started, 1);
 });
 
 test('init: resume 이 끝나지 않아도 초기화가 멈추지 않는다', async () => {
   const created = installFakeAudio('suspended', 'pending');
   const s = new SoundManager();
-  const done = await Promise.race([
-    s.init().then(() => true),
-    new Promise(r => setTimeout(() => r(false), 200)),
-  ]);
-  assert(done, 'init 이 200ms 안에 끝나야 함');
-  s.play('card_place');
+  s.init(); await ready();
+  s.play('place1');
   assertEqual(created[0].started, 1);
 });
 
 test('init: 연달아 여러 번 불러도 AudioContext 는 하나만 만든다', async () => {
   const created = installFakeAudio('running');
   const s = new SoundManager();
-  const a = s.init();
-  const b = s.init();
-  await Promise.all([a, b]);
-  await s.init();
+  s.init(); s.init(); await ready();
+  s.init();
   assertEqual(created.length, 1);
 });
 
@@ -94,10 +91,10 @@ test('init: AudioContext 를 만들 수 없어도 오류 없이 넘어가고, �
   try {
     globalThis.AudioContext = class { constructor() { throw new Error('no audio'); } };
     const s = new SoundManager();
-    await s.init();
+    s.init(); await ready();
     s.play('win'); // 초기화 실패 상태에서도 오류 없음
     const created = installFakeAudio('running');
-    await s.init();
+    s.init(); await ready();
     assertEqual(created.length, 1, '재시도');
     s.play('win');
     assertEqual(created[0].started, 1);
@@ -106,23 +103,33 @@ test('init: AudioContext 를 만들 수 없어도 오류 없이 넘어가고, �
   }
 });
 
-test('play: 음소거 중에는 소리를 내지 않는다', async () => {
+test('play: 효과음을 끄면 소리를 내지 않는다', async () => {
   const created = installFakeAudio('running');
   const s = new SoundManager();
-  await s.init();
-  s.toggleMute();
-  s.play('card_place');
+  s.init(); await ready();
+  s.sfx = false;
+  s.play('place1');
   assertEqual(created[0].started, 0);
-  s.toggleMute();
-  s.play('card_place');
+  s.sfx = true;
+  s.play('place1');
   assertEqual(created[0].started, 1);
 });
 
 test('play: 백그라운드 복귀 등으로 suspended 가 되면 재생 시 resume 을 호출한다', async () => {
   const created = installFakeAudio('running');
   const s = new SoundManager();
-  await s.init();
+  s.init(); await ready();
   created[0].state = 'suspended';
-  s.play('card_place');
+  s.play('place1');
   assertEqual(created[0].resumeCalls, 1);
+});
+
+test('setVisible: 가려지면 멈추고, 돌아오면 잇는다', async () => {
+  const created = installFakeAudio('running');
+  const s = new SoundManager();
+  s.init(); await ready();
+  s.setVisible(false);
+  assertEqual(created[0].state, 'suspended');
+  s.setVisible(true);
+  assertEqual(created[0].state, 'running');
 });

@@ -53,6 +53,7 @@ export class InputHandler {
             cards: [],
             x: 0, y: 0,
             offsetX: 0, offsetY: 0,
+            target: null,
         };
         this.lastTapTime = 0;
         this.lastTapDeck = null;
@@ -70,8 +71,7 @@ export class InputHandler {
     /** 키보드 선택과 진행 중인 드래그를 해제 (판이 바뀔 때 이전 판의 선택이 남지 않도록) */
     clearSelection() {
         this._kbState.selectedDeck = null;
-        if (this.drag.isDragging)
-            this._cancelDrag();
+        this._endDrag();
     }
     // ── 마우스 ──────────────────────────────────────────────────────────────
     _bindMouse() {
@@ -176,21 +176,25 @@ export class InputHandler {
                 return;
             // Ctrl 누름 추적 (오버레이 표시용)
             if (e.key === 'Control') {
-                this._kbState.ctrlHeld = true;
+                if (!this._kbState.ctrlHeld && !this.cb.isBlocked()) {
+                    this._kbState.ctrlHeld = true;
+                    this.cb.onChange();
+                }
                 return;
             }
-            // 도움말이 열려 있으면 Esc/F1로 닫기만 허용, 그 외 게임 키는 차단
             const code = keyCodeOf(e);
-            if (this.cb.isHelpOpen()) {
-                if (code === 'Escape' || code === 'F1') {
+            // 창이 떠 있으면 판의 글쇠는 받지 않는다. Enter 와 Space 는 초점이 있는 단추의 것이다.
+            if (this.cb.isBlocked()) {
+                if (code === 'Escape') {
+                    e.preventDefault();
+                    this.cb.onEscapeModal();
+                }
+                else if (code === 'F1') {
                     e.preventDefault();
                     this.cb.onHelp();
                 }
                 return;
             }
-            // 확인/게임번호 등 모달 표시 중에는 게임 단축키 차단 (모달 뒤 게임이 재개되는 것 방지)
-            if (this.cb.isModalBlocking())
-                return;
             // 덱 선택 키 (Ctrl/Meta/Alt 없을 때만)
             if (!e.ctrlKey && !e.metaKey && !e.altKey && code in DECK_CODES) {
                 e.preventDefault();
@@ -216,6 +220,7 @@ export class InputHandler {
                         if (this.drag.isDragging)
                             this._cancelDrag();
                         this.cb.onAutoComplete();
+                        this.cb.onChange();
                     }
                     break;
                 case 'Enter':
@@ -226,6 +231,7 @@ export class InputHandler {
                             e.preventDefault();
                             this.cb.onAutoMove(this._kbState.selectedDeck);
                             this._kbState.selectedDeck = null;
+                            this.cb.onChange();
                         }
                         else if (this.drag.isDragging) {
                             e.preventDefault();
@@ -244,6 +250,7 @@ export class InputHandler {
                     if (this._kbState.selectedDeck !== null) {
                         // 키보드 선택 취소 우선
                         this._kbState.selectedDeck = null;
+                        this.cb.onChange();
                     }
                     else if (this.drag.isDragging) {
                         this._cancelDrag();
@@ -260,12 +267,16 @@ export class InputHandler {
         });
         window.addEventListener('keyup', e => {
             if (e.key === 'Control')
-                this._kbState.ctrlHeld = false;
+                this._releaseCtrl();
         });
         // Ctrl 누른 채 Alt+Tab 등으로 포커스를 잃으면 keyup이 오지 않아 오버레이가 고착됨
-        window.addEventListener('blur', () => {
-            this._kbState.ctrlHeld = false;
-        });
+        window.addEventListener('blur', () => this._releaseCtrl());
+    }
+    _releaseCtrl() {
+        if (!this._kbState.ctrlHeld)
+            return;
+        this._kbState.ctrlHeld = false;
+        this.cb.onChange();
     }
     /** 덱 키 처리: 소스 선택 → 이동 */
     _handleDeckKey(deckIdx) {
@@ -287,6 +298,7 @@ export class InputHandler {
             // 성공/실패 무관하게 선택 해제
             this._kbState.selectedDeck = null;
         }
+        this.cb.onChange();
     }
     /** 키보드 이동 시 카드 수 결정 (최대 이동 가능 수량) */
     _kbMovableCount(from, to) {
@@ -314,7 +326,7 @@ export class InputHandler {
     }
     // ── 공통 처리 ────────────────────────────────────────────────────────────
     _onPress(cx, cy) {
-        if (this.game.state !== 'play')
+        if (this.game.state !== 'play' || !this.cb.canGrab())
             return;
         const rect = this._canvasRect ?? this.canvas.getBoundingClientRect();
         const x = cx - rect.left;
@@ -331,9 +343,14 @@ export class InputHandler {
         const topIdx = deck.size() - 1;
         const count = topIdx - cardIdx + 1;
         const cards = deck.peekTop(count);
-        // 첫 카드가 닫혀있으면 드래그 불가
-        if (!cards[0].isOpen)
+        // 아직 날고 있는 카드는 잡을 수 없다.
+        if (cards.some(c => this.renderer.isFlying(c)))
             return;
+        // 색이 번갈아 이어지지 않은 뭉치는 들어 올려도 놓을 곳이 없다.
+        if (deck instanceof TableauDeck && count > deck.sequenceLength()) {
+            this.cb.onInvalid();
+            return;
+        }
         // 클릭한 카드의 실제 화면 위치를 기준으로 offset 계산
         const cardRect = this.renderer.getCardRect(deckIdx, cardIdx, this.game);
         this.drag = {
@@ -343,8 +360,11 @@ export class InputHandler {
             x, y,
             offsetX: x - cardRect.x,
             offsetY: y - cardRect.y,
+            target: null,
         };
+        this._kbState.selectedDeck = null;
         this.canvas.classList.add('dragging');
+        this.cb.onChange();
     }
     _onMove(cx, cy) {
         if (!this.drag.isDragging)
@@ -352,26 +372,32 @@ export class InputHandler {
         const rect = this._canvasRect ?? this.canvas.getBoundingClientRect();
         this.drag.x = cx - rect.left;
         this.drag.y = cy - rect.top;
+        this.drag.target = this._getBestDropTarget(this.drag.x, this.drag.y);
+        this.cb.onChange();
     }
     _onRelease(cx, cy) {
         if (!this.drag.isDragging)
             return;
-        const rect = this._canvasRect ?? this.canvas.getBoundingClientRect();
-        const x = cx - rect.left;
-        const y = cy - rect.top;
-        const target = this._getBestDropTarget(x, y, this.drag.fromDeck);
-        if (target !== null && target !== this.drag.fromDeck) {
-            this.cb.onMoveCard(this.drag.fromDeck, target, this.drag.cards.length);
+        this._onMove(cx, cy);
+        const { target, fromDeck, cards, x, y } = this.drag;
+        if (target === null || !this.cb.onMoveCard(fromDeck, target, cards.length)) {
+            this.cb.onDropBack(this.drag, this._getDeckAt(x, y));
         }
         this._endDrag();
     }
+    /** 놓지 않고 그만둔다: 카드는 제자리로 돌아간다. */
     _cancelDrag() {
+        this.cb.onDropBack(this.drag, null);
         this._endDrag();
     }
     _endDrag() {
+        if (!this.drag.isDragging)
+            return;
         this.drag.isDragging = false;
         this.drag.cards = [];
+        this.drag.target = null;
         this.canvas.classList.remove('dragging');
+        this.cb.onChange();
     }
     // ── 히트 테스트 ──────────────────────────────────────────────────────────
     /**
@@ -383,7 +409,7 @@ export class InputHandler {
         // Foundation / FreeCell (맨 위 카드만 클릭 가능)
         for (let i = DeckIndex.Found1; i <= DeckIndex.Found4; i++) {
             const col = i - DeckIndex.Found1;
-            if (this._inRect(x, y, L.foundX[col], L.topRowY, cardW, cardH)) {
+            if (this._inRect(x, y, L.foundX[col], L.foundY[col], cardW, cardH)) {
                 const deck = this.game.getDeck(i);
                 if (!deck.isEmpty())
                     return { deckIdx: i, cardIdx: deck.size() - 1 };
@@ -391,7 +417,7 @@ export class InputHandler {
         }
         for (let i = DeckIndex.Free1; i <= DeckIndex.Free4; i++) {
             const col = i - DeckIndex.Free1;
-            if (this._inRect(x, y, L.freeX[col], L.topRowY, cardW, cardH)) {
+            if (this._inRect(x, y, L.freeX[col], L.freeY[col], cardW, cardH)) {
                 const deck = this.game.getDeck(i);
                 if (!deck.isEmpty())
                     return { deckIdx: i, cardIdx: deck.size() - 1 };
@@ -403,22 +429,14 @@ export class InputHandler {
             const deck = this.game.getDeck(i);
             if (!this._inColumnX(x, L.tabX[col], cardW))
                 continue;
-            // 맨 위부터 아래로 검사
-            let yAcc = L.tableauY;
-            const positions = [yAcc];
-            for (let ci = 0; ci < deck.size() - 1; ci++) {
-                yAcc += deck.get(ci).isOpen ? L.stackGap : L.stackGapClosed;
-                positions.push(yAcc);
-            }
+            const positions = this.renderer.columnYs(i, this.game);
             // 역순으로 확인 (위 카드가 아래 카드를 가리므로)
             for (let ci = deck.size() - 1; ci >= 0; ci--) {
                 const cardY = positions[ci];
                 const cardBottom = ci === deck.size() - 1
                     ? cardY + cardH
                     : positions[ci + 1]; // 다음 카드가 아래 카드를 가림
-                // 최소 터치 밴드는 카드 높이를 넘지 않도록 제한 (초소형 카드에서 바깥 클릭 오탐 방지)
-                const minBand = Math.min(30, cardH);
-                if (y >= cardY && y <= Math.max(cardBottom, cardY + minBand)) {
+                if (y >= cardY && y <= cardBottom) {
                     return { deckIdx: i, cardIdx: ci };
                 }
             }
@@ -433,12 +451,12 @@ export class InputHandler {
         const { cardW, cardH } = L;
         for (let i = DeckIndex.Found1; i <= DeckIndex.Found4; i++) {
             const col = i - DeckIndex.Found1;
-            if (this._inRect(x, y, L.foundX[col], L.topRowY, cardW, cardH))
+            if (this._inRect(x, y, L.foundX[col], L.foundY[col], cardW, cardH))
                 return i;
         }
         for (let i = DeckIndex.Free1; i <= DeckIndex.Free4; i++) {
             const col = i - DeckIndex.Free1;
-            if (this._inRect(x, y, L.freeX[col], L.topRowY, cardW, cardH))
+            if (this._inRect(x, y, L.freeX[col], L.freeY[col], cardW, cardH))
                 return i;
         }
         for (let i = DeckIndex.Tableau1; i <= DeckIndex.Tableau8; i++) {
@@ -452,22 +470,19 @@ export class InputHandler {
         return null;
     }
     /**
-     * 여러 후보 좌표에서 가장 적합한 드롭 대상 결정
-     * 원본 Android 코드의 다중 히트 테스트 방식 개선 버전
+     * 지금 놓으면 받아 줄 덱. 손가락 자리를 먼저 보고, 없으면 끌고 있는 카드의 한가운데와 양 옆을 본다:
+     * 카드의 귀퉁이를 잡고 있어도 카드가 겹친 자리에 놓인다. 규칙에 맞는 곳만 고른다.
      */
-    _getBestDropTarget(x, y, fromDeck) {
-        // 카드 중앙, 왼쪽, 오른쪽 3점에서 히트 테스트
-        const L = this.renderer.getLayout();
-        const offsets = [
-            { dx: 0, dy: 0 },
-            { dx: -L.cardW * 0.3, dy: 0 },
-            { dx: L.cardW * 0.3, dy: 0 },
-            { dx: 0, dy: -L.stackGap * 0.5 },
+    _getBestDropTarget(x, y) {
+        const L = this.renderer.getLayout(), { fromDeck, cards, offsetX, offsetY } = this.drag;
+        const cx = x - offsetX + L.cardW / 2, cy = y - offsetY + L.cardH / 2;
+        const points = [
+            [x, y], [cx, cy], [cx - L.cardW * 0.4, cy], [cx + L.cardW * 0.4, cy], [cx, cy - L.cardH * 0.45], [x, y - L.stackGap * 0.5],
         ];
-        for (const { dx, dy } of offsets) {
-            const target = this._getDeckAt(x + dx, y + dy);
-            if (target !== null && target !== fromDeck)
-                return target;
+        for (const [px, py] of points) {
+            const d = this._getDeckAt(px, py);
+            if (d !== null && d !== fromDeck && this.game.canMove(fromDeck, d, cards.length))
+                return d;
         }
         return null;
     }
