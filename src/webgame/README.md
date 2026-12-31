@@ -19,7 +19,7 @@ Android FreeCell 게임을 HTML5 Canvas + TypeScript로 포팅한 웹 버전입�
 - **뒤로 가기** — 열린 창부터 닫고, 닫을 것이 없으면 나갈지 물음
 - **자동저장** — IndexedDB에 게임 상태 자동 저장, 다음 방문 시 이어하기
 - **효과음과 음악** — 고스톱과 원카드의 소리. 음악은 처음에 꺼져 있음
-- **승리/패배 이펙트** — 포물선 카드 날리기 / 바람 흩날리기 + 불꽃 파티클
+- **끝의 연출** — 이기면 카드 분수 → 고리 → 폭발, 포기하면 판이 아래에서부터 타들어 감. 누르면 건너뜀
 - **외부 라이브러리 없음** — 런타임에 인터넷 연결 불필요
 
 ## 실행 방법
@@ -127,6 +127,8 @@ webgame/
 │   ├── solver.ts     # FreeCell 솔버 (난이도 표 생성용, 릴리스에 미포함)
 │   ├── layout.ts     # 카드 자리와 크기 계산
 │   ├── renderer.ts   # Canvas 2D 렌더링과 연출
+│   ├── endings.ts    # 끝의 연출: 승리(분수), 포기(불), 다시 하기(걷기)
+│   ├── suits.ts      # 네 무늬의 도형
 │   ├── cardart.ts    # 카드 앞면 (그림을 카드 크기로 미리 줄여 둠)
 │   ├── flights.ts / feel.ts  # 날아가는 카드, 손맛의 값
 │   ├── sound.ts      # 효과음과 음악
@@ -147,14 +149,14 @@ webgame/
 ├── index.html
 ├── build.sh / build.bat  # 릴리스 빌드 (tsc → esbuild → pack-release.cjs)
 ├── tools/            # pack-release.cjs (한 파일로 조립), sync-assets.sh (에셋 가져오기)
-├── tests/            # Node.js 유닛 테스트 (252개, node --test)와 e2e/ (진짜 브라우저)
+├── tests/            # Node.js 유닛 테스트 (257개, node --test)와 e2e/ (진짜 브라우저)
 │   ├── helpers.mjs         # 공용 도우미 (suite/test/assert, 가짜 입력 환경)
 │   ├── deck.test.mjs       # 카드, 덱
 │   ├── game.test.mjs       # 게임 규칙 (이동, 되돌리기, 승리, 자동 이동)
 │   ├── game-number.test.mjs  # 게임 번호 배치, 같은 판 다시 하기, 포기
 │   ├── game-save.test.mjs  # 저장 / 복원
 │   ├── input.test.mjs      # 키보드 / 터치 입력
-│   ├── renderer.test.mjs   # 패배 이펙트, 이펙트 속도
+│   ├── renderer.test.mjs   # 끝의 연출, 연출의 속도
 │   ├── main.test.mjs       # 게임 컨트롤러 (다시 하기 이펙트, 버튼 상태, 경과 시간, 되돌리기)
 │   ├── ui-modules.test.mjs # 배치, 설정, 도움말, 번호 칸, 끌기
 │   ├── fakedom.mjs         # main.test 가 쓰는 가짜 DOM
