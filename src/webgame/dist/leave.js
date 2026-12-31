@@ -21,6 +21,9 @@ function depthOf(state) {
     const n = state && typeof state === 'object' ? state.guard : -1;
     return typeof n === 'number' ? n : -1;
 }
+const appBridge = () => window.FreecellApp;
+/** 안드로이드 앱 안에서 도는가 */
+export const inApp = () => !!appBridge();
 let at = -1;
 /** 나가는 중: 지금 오는 popstate 는 사용자의 것이 아니다. */
 let leaving = false;
@@ -41,8 +44,14 @@ function fill(e) {
     }
     catch { /* 기록을 쓸 수 없는 창: 뒤로가기는 브라우저가 하던 대로 한다 */ }
 }
-/** onBack: 뒤로가기가 눌렸다. 한 단계 물러나거나 나갈지 묻는다. */
+/**
+ * onBack: 뒤로가기가 눌렸다. 한 단계 물러나거나 나갈지 묻는다.
+ * 앱에서는 앱이 window.freecellBack() 을 부른다. 'done' 은 게임이 처리했으니 앱을 닫지 말라는 말이다. 기록은 쌓지 않는다.
+ */
 export function guardBack(onBack) {
+    window.freecellBack = () => { onBack(); return 'done'; };
+    if (inApp())
+        return;
     // 가장 먼저 듣는다(capture). 손가락은 뗄 때 비로소 누른 것이 된다.
     for (const t of ['pointerup', 'touchend', 'click', 'keydown'])
         window.addEventListener(t, fill, true);
@@ -56,7 +65,6 @@ export function guardBack(onBack) {
             onBack(); // 앞으로 가기는 물러나는 것이 아니다
     });
 }
-const appBridge = () => window.FreecellApp;
 /**
  * 정말 나간다. 앱 안에서는 앱에 닫아 달라고 한다: WebView 는 window.close() 로 닫히지 않는다.
  * 브라우저에서 앞 페이지가 없으면(새 탭, 홈 화면) 바닥에 멈추고 stuck 을 부른다: 한 번 더 뒤로 가면 닫힌다.

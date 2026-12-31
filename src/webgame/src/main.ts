@@ -2,7 +2,7 @@ import { FreecellGame } from './freecell.js';
 import { Renderer, type DragState } from './renderer.js';
 import { InputHandler } from './input.js';
 import { SoundManager } from './sound.js';
-import { guardBack, leavePage } from './leave.js';
+import { guardBack, inApp, leavePage } from './leave.js';
 import { runSplash, type Splash } from './splash.js';
 import { GameStorage, formatSavedAt } from './storage.js';
 import { DeckIndex, TableauDeck } from './deck.js';
@@ -466,9 +466,10 @@ class GameController {
 
   // ── 뒤로가기와 나가기 ──────────────────────────────────────────────────
 
-  /** 브라우저의 뒤로가기: 열린 창부터 한 단계씩 닫고, 닫을 것이 없으면 나갈지 묻는다. */
+  /** 뒤로가기: 열린 창부터 한 단계씩 닫고, 닫을 것이 없으면 나갈지 묻는다. 앱에서는 묻는 중에 한 번 더 누르면 나간다. */
   private _goBack(): void {
     if (this.splash?.up) { this.splash.skip(); return; }
+    if (this._exitOpen && inApp()) { leavePage(() => {}); return; }
     if (!this.ui.isOpen) this._askExit();
     else if (this.ui.canGoBack) this.ui.escape();          // 묻는 창에서는 "계속하기"와 같다
     else this._askExit(this._showingResult ?? undefined);  // 결과 창: 계속하면 결과로 돌아온다

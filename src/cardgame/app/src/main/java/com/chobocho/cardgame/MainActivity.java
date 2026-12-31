@@ -15,6 +15,7 @@ import android.webkit.JsResult;
 import android.webkit.WebChromeClient;
 import android.webkit.WebView;
 
+import androidx.activity.OnBackPressedCallback;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -33,6 +34,7 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
         keepGameInsideVisibleArea();
         initWebView();
+        letGameHandleBack();
 		
 		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             // DecorView가 attach된 후에 실행하도록 post() 사용
@@ -79,6 +81,24 @@ public class MainActivity extends AppCompatActivity {
                 runOnUiThread(MainActivity.this::finish);
             }
         }
+    }
+
+    /**
+     * 뒤로 가기는 게임에 맡긴다. 게임은 열린 창을 닫거나 종료할지 묻고 "done" 을 돌려준다.
+     * 게임을 아직 읽는 중이라 받을 함수가 없으면 바로 닫는다.
+     */
+    private void letGameHandleBack() {
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                WebView webview = findViewById(R.id.gameview);
+                webview.evaluateJavascript("window.freecellBack ? window.freecellBack() : 'none'", result -> {
+                    if (!"\"done\"".equals(result)) {     // 결과는 JSON 이라 따옴표가 붙어 온다
+                        finish();
+                    }
+                });
+            }
+        });
     }
 
     /** 앱을 닫은 뒤에 게임의 음악과 타이머가 남지 않도록 WebView 를 없앤다. */

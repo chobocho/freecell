@@ -23,6 +23,12 @@ function depthOf(state: unknown): number {
   return typeof n === 'number' ? n : -1;
 }
 
+/** 안드로이드 앱이 페이지에 넣어 주는 통로(MainActivity.java). 브라우저에는 없다. 'exit' 는 앱을 닫아 달라는 말이다. */
+interface AppBridge { postMessage(message: string): void }
+const appBridge = (): AppBridge | undefined => (window as unknown as { FreecellApp?: AppBridge }).FreecellApp;
+/** 안드로이드 앱 안에서 도는가 */
+export const inApp = (): boolean => !!appBridge();
+
 let at = -1;
 /** 나가는 중: 지금 오는 popstate 는 사용자의 것이 아니다. */
 let leaving = false;
@@ -39,8 +45,13 @@ function fill(e: Event): void {
   } catch { /* 기록을 쓸 수 없는 창: 뒤로가기는 브라우저가 하던 대로 한다 */ }
 }
 
-/** onBack: 뒤로가기가 눌렸다. 한 단계 물러나거나 나갈지 묻는다. */
+/**
+ * onBack: 뒤로가기가 눌렸다. 한 단계 물러나거나 나갈지 묻는다.
+ * 앱에서는 앱이 window.freecellBack() 을 부른다. 'done' 은 게임이 처리했으니 앱을 닫지 말라는 말이다. 기록은 쌓지 않는다.
+ */
 export function guardBack(onBack: () => void): void {
+  (window as unknown as { freecellBack?: () => string }).freecellBack = () => { onBack(); return 'done'; };
+  if (inApp()) return;
   // 가장 먼저 듣는다(capture). 손가락은 뗄 때 비로소 누른 것이 된다.
   for (const t of ['pointerup', 'touchend', 'click', 'keydown']) window.addEventListener(t, fill, true);
   at = depthOf(history.state);
@@ -51,10 +62,6 @@ export function guardBack(onBack: () => void): void {
     if (!leaving && (was < 0 || now < was)) onBack();    // 앞으로 가기는 물러나는 것이 아니다
   });
 }
-
-/** 안드로이드 앱이 페이지에 넣어 주는 통로(MainActivity.java). 브라우저에는 없다. 'exit' 는 앱을 닫아 달라는 말이다. */
-interface AppBridge { postMessage(message: string): void }
-const appBridge = (): AppBridge | undefined => (window as unknown as { FreecellApp?: AppBridge }).FreecellApp;
 
 /**
  * 정말 나간다. 앱 안에서는 앱에 닫아 달라고 한다: WebView 는 window.close() 로 닫히지 않는다.

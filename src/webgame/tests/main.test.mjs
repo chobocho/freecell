@@ -243,6 +243,24 @@ test('앱 안에서 "종료"를 누르면 앱에 닫아 달라고 한 번 알린
   } finally { delete window.FreecellApp; }
 });
 
+test('앱의 뒤로 가기: 열린 창부터 닫고, 없으면 묻고, 묻는 중에 한 번 더 누르면 종료', () => {
+  const sent = [], back = () => assertEqual(window.freecellBack(), 'done', '게임이 처리했다');
+  window.FreecellApp = { postMessage: m => sent.push(m) };
+  try {
+    newGame(1);
+    el('btn-settings').click();
+    back();
+    assert(!open() && clocks() === 1, '설정만 닫는다');
+    back();
+    assert(panel.textContent.includes('게임을 종료할까요?') && clocks() === 0, '묻는다');
+    press('계속하기');
+    assert(!open() && clocks() === 1 && !sent.length, '이어서 둔다');
+    back(); back();
+    assertEqual(sent.join(), 'exit', '두 번째 누름에 앱을 닫는다');
+    press('계속하기');
+  } finally { delete window.FreecellApp; }
+});
+
 suite('게임 번호 칸');
 
 test('범위 밖·풀 수 없는 번호는 알리고 창에 머문다. Enter 로도 시작한다', () => {
