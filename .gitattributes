@@ -1,0 +1,2 @@
+# tsc 는 언제나 LF 로 쓴다. 윈도우에서 빌드만 해도 "바뀜"으로 보여 git pull 이 막히지 않게 한다.
+/src/webgame/dist/** text eol=lf

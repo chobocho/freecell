@@ -1,5 +1,33 @@
 apply plugin: 'com.android.application'
 
+// ── 게임 싱크 ────────────────────────────────────────────────────────────────
+// 앱을 빌드할 때마다 sync_html.sh 가 git pull 로 저장소를 최신으로 맞추고, 웹 게임을 build.sh 로 만들어
+// assets/index.html 에 넣는다. 실패하면 옛 게임이 든 앱을 만들지 않고 빌드를 멈춘다.
+//   -PnoPull   받지 않고 이 PC 의 소스 그대로 만든다 (푸시하기 전에 시험할 때, 인터넷이 없을 때)
+//   -PnoTest   웹 게임의 단위 시험을 건너뛴다
+//   -PnoSync   싱크하지 않고 지금 들어 있는 index.html 을 그대로 쓴다
+// 윈도우의 PATH 에는 WSL 의 bash 가 먼저 걸릴 수 있으므로 Git 의 bash 를 짚어서 부른다.
+def bash = 'bash'
+if (System.getProperty('os.name').startsWith('Windows')) {
+    bash = [System.getenv('ProgramFiles'), System.getenv('LOCALAPPDATA') + '\\Programs']
+            .collect { new File("$it\\Git\\bin\\bash.exe") }.find { it.isFile() }?.path ?: 'bash'
+}
+def syncGame = tasks.register('syncGame', Exec) {
+    group = 'build'
+    description = 'Pulls the latest source, builds the web game and copies it into the assets.'
+    workingDir = rootDir
+    commandLine bash, 'sync_html.sh'
+    if (project.hasProperty('noPull')) environment 'NO_PULL', '1'
+    if (project.hasProperty('noTest')) environment 'NO_TEST', '1'
+}
+// 진짜 빌드에만 건다: IDE 동기화나 clean, 단위 시험으로는 받아 오지 않는다.
+def isAppBuild = gradle.startParameter.taskNames.collect { it.tokenize(':').last() }.any {
+    it == 'build' || it.startsWith('assemble') || it.startsWith('bundle') || it.startsWith('install')
+}
+if (isAppBuild && !project.hasProperty('noSync')) {
+    tasks.configureEach { if (it.name == 'preBuild') it.dependsOn(syncGame) }
+}
+
 android {
     namespace "com.chobocho.cardgame"
     compileSdk 37

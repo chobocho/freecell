@@ -1,12 +1,14 @@
 'use strict';
 /**
- * 안드로이드 앱 만들기: 웹 게임 최신본 만들기 → 앱에 넣기 → 그레이들 빌드 → 결과물을 output/ 으로 모으기.
+ * 안드로이드 앱 만들기: 그레이들 빌드 → 결과물을 output/ 으로 모으기.
+ * 최신본을 받아(git pull) 웹 게임을 만들고 앱에 넣는 일은 그레이들이 sync_html.sh 로 한다(app/build.gradle 의 syncGame).
  * 저장소 뿌리의 build-android.sh / build-android.bat 이 부른다. 윈도우와 리눅스, 맥이 이 파일 하나를 함께 쓴다.
  *
  *   build-android              설치해서 써 보는 디버그 APK
  *   build-android --release    스토어에 올릴 AAB (서명하지 않음. 버전 코드가 1 오른다)
  *   build-android --all        둘 다
  *   build-android --no-web     웹 게임을 새로 만들지 않고, 지금 앱에 든 것으로 빌드
+ *   build-android --no-pull    원격에서 받지 않고, 이 PC 의 소스 그대로 빌드
  *   build-android --no-test    웹 게임의 단위 시험을 건너뜀
  *   build-android --no-lint    AAB 를 만들 때 안드로이드 린트를 건너뜀
  *
@@ -16,14 +18,13 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), zlib = require('node:zlib');
 
 const WIN = process.platform === 'win32';
-const APP = __dirname, ROOT = path.join(APP, '..', '..'), WEB = path.join(APP, '..', 'webgame');
-const PAGE = path.join(ROOT, 'release', 'index.html');                                  // 웹 빌드의 결과
+const APP = __dirname, ROOT = path.join(APP, '..', '..');
 const ASSET = path.join(APP, 'app', 'src', 'main', 'assets', 'index.html');             // 앱에 들어가는 자리
 const VERSION = path.join(APP, 'app', 'versioninfo.properties');
 const BUILT = path.join(APP, 'app', 'build', 'outputs'), OUT = path.join(ROOT, 'output');
 const JDK = { min: 17, max: 21 };                                                       // Gradle 8.13 + AGP 8.10 에서 확인한 범위
 
-const KNOWN = ['--release', '--all', '--no-web', '--no-test', '--no-lint', '--help', '-h'];
+const KNOWN = ['--release', '--all', '--no-web', '--no-pull', '--no-test', '--no-lint', '--help', '-h'];
 const args = process.argv.slice(2), has = f => args.includes(f);
 const fail = msg => { console.error(`\n실패: ${msg}`); process.exit(1); };
 const step = msg => console.log(`\n== ${msg}`);
@@ -93,9 +94,9 @@ function unzip(buf, name) {
 function main() {
   const wrong = args.find(a => !KNOWN.includes(a));
   if (wrong || has('--help') || has('-h')) {
-    console.log('build-android [--release | --all] [--no-web] [--no-test] [--no-lint]\n'
+    console.log('build-android [--release | --all] [--no-web] [--no-pull] [--no-test] [--no-lint]\n'
       + '  (없음)     디버그 APK\n  --release  스토어용 AAB (서명 전, 버전 코드가 1 오름)\n  --all      둘 다\n'
-      + '  --no-web   웹 게임을 새로 만들지 않음\n  --no-test  웹 게임의 단위 시험을 건너뜀\n  --no-lint  AAB 를 만들 때 안드로이드 린트를 건너뜀');
+      + '  --no-web   웹 게임을 새로 만들지 않음\n  --no-pull  원격에서 받지 않고 이 PC 의 소스 그대로\n  --no-test  웹 게임의 단위 시험을 건너뜀\n  --no-lint  AAB 를 만들 때 안드로이드 린트를 건너뜀');
     if (wrong) fail(`모르는 옵션: ${wrong}`);
     return;
   }
@@ -103,35 +104,24 @@ function main() {
   const jdk = findJdk(), sdk = findSdk();
   console.log(`JDK ${jdk.v}: ${jdk.home}\nSDK: ${sdk ?? 'local.properties 에 적힌 것'}`);
 
-  if (has('--no-web')) step('1/4 웹 게임: 앱에 들어 있는 것을 그대로 씀');
-  else {
-    step('1/4 웹 게임 최신본 만들기');
-    const flags = has('--no-test') ? [] : ['--test'];
-    if (WIN) run('웹 빌드', path.join(WEB, 'build.bat'), flags, { env: { ...process.env, NO_PAUSE: '1' } });
-    else run('웹 빌드', 'bash', [path.join(WEB, 'build.sh'), ...flags]);
-    step('2/4 앱에 넣기');
-    const same = fs.existsSync(ASSET) && fs.readFileSync(ASSET).equals(fs.readFileSync(PAGE));
-    if (!same) { fs.mkdirSync(path.dirname(ASSET), { recursive: true }); fs.copyFileSync(PAGE, ASSET); }
-    console.log(`${path.relative(ROOT, ASSET)} (${mb(fs.statSync(ASSET).size)}) ${same ? '이미 최신' : '바꿈'}`);
-  }
-
   // 버전 코드는 작업 이름이 ':app:bundleRelease' 일 때만 오른다(app/build.gradle). 둘 다 만들 때는 한 번에 돌려 판 번호를 맞춘다.
   const kinds = [];
   if (!has('--release') || has('--all')) kinds.push({ task: ':app:assembleDebug', dir: path.join(BUILT, 'apk', 'debug'), ext: '.apk', page: 'assets/index.html' });
   if (has('--release') || has('--all')) kinds.push({ task: ':app:bundleRelease', dir: path.join(BUILT, 'bundle', 'release'), ext: '.aab', page: 'base/assets/index.html' });
-  step(`3/4 앱 빌드: ${kinds.map(k => k.task).join(' ')}`);
+  step(`1/2 앱 빌드: ${kinds.map(k => k.task).join(' ')}`);
   for (const k of kinds) fs.rmSync(k.dir, { recursive: true, force: true });           // 지난 빌드의 결과를 새것으로 잘못 가져오지 않게
   const before = fs.readFileSync(VERSION);
   const env = { ...process.env, JAVA_HOME: jdk.home, ...(sdk && { ANDROID_HOME: sdk, ANDROID_SDK_ROOT: sdk }) };
   // 그레이들은 설정만 읽어도 판 번호를 올린다. 실패하면 되돌려 번호가 헛되이 건너뛰지 않게 한다.
   process.on('exit', code => { if (code) fs.writeFileSync(VERSION, before); });
   const tasks = kinds.map(k => k.task);
+  for (const [flag, prop] of [['--no-web', '-PnoSync'], ['--no-pull', '-PnoPull'], ['--no-test', '-PnoTest']]) if (has(flag)) tasks.push(prop);
   // 린트는 스토어용 빌드에만 붙는다. SDK 와 린트의 판이 어긋나면 멀쩡한 코드도 "must extend android.app.Activity" 로 막힐 때가 있다.
   if (has('--no-lint') && kinds.some(k => k.ext === '.aab')) tasks.push('-x', ':app:lintVitalRelease');
   if (WIN) run('그레이들', path.join(APP, 'gradlew.bat'), tasks, { cwd: APP, env });
   else run('그레이들', 'sh', [path.join(APP, 'gradlew'), ...tasks], { cwd: APP, env });
 
-  step('4/4 결과물 가져오기');
+  step('2/2 결과물 가져오기');
   const page = fs.readFileSync(ASSET), made = [];
   for (const k of kinds) {
     const name = fs.existsSync(k.dir) && fs.readdirSync(k.dir).find(f => f.endsWith(k.ext));
