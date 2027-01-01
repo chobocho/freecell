@@ -353,6 +353,55 @@ test('일시정지 중 페이지를 닫아도 멈춘 동안의 시간은 더해�
   press('계속하기');
 });
 
+suite('화면이 가려질 때 (다른 앱이나 탭으로 가기, 화면 끄기)');
+
+const show = (visible) => {
+  document.visibilityState = visible ? 'visible' : 'hidden';
+  document.hidden = !visible;
+  for (const fn of heard.visibilitychange) fn({});
+};
+
+test('두던 판은 일시정지하고, 가려진 동안의 시간은 더하지 않는다', async () => {
+  newGame(1);
+  advance(1900);
+  show(false);
+  assert(open() && clocks() === 0, '일시정지 창이 뜨고 시계가 멈춤');
+  await tick();
+  assert(near(saved.get('autosave').elapsed, 1.9), `실제 ${saved.get('autosave').elapsed}`);
+  advance(600000);
+  show(true);
+  assert(open() && clocks() === 0, '돌아와도 누를 때까지 멈춰 있음');
+  press('계속하기');
+  advance(2000);           // 1.9초 + 2초 = 3.9초
+  assertEqual(el('timer-value').textContent, '0:03');
+  assertEqual(clocks(), 1, '다시 간다');
+});
+
+test('이미 떠 있는 창은 바꾸지 않는다', () => {
+  newGame(1);
+  el('btn-settings').click();
+  const text = panel.textContent;
+  show(false); show(true);
+  assertEqual(panel.textContent, text, '설정 창 그대로');
+  key('Escape');
+  assert(!open() && clocks() === 1, '닫으면 이어진다');
+});
+
+test('끌던 카드는 놓고, 연출 중에는 창을 띄우지 않는다', () => {
+  newGame(1); frames(80);
+  const L = calcLayout(800, 600), canvas = el('game-canvas');
+  canvas.fire('mousedown', { button: 0, clientX: L.tabX[1] + 5, clientY: L.tableauY + 6 * L.stackGap + 5 });
+  assert(canvas.classList.contains('dragging'), '드래그 시작');
+  show(false); show(true);
+  assert(!canvas.classList.contains('dragging'), '드래그 취소');
+  press('계속하기');
+  restart();
+  show(false); show(true);
+  assert(!open(), '다시 하기의 연출');
+  advance(5000);
+  assertEqual(clocks(), 1, '연출이 끝나면 새 판의 시계가 돈다');
+});
+
 suite('되돌리기 버튼 활성 상태');
 
 test('일시정지 중에는 되돌리기가 되지 않고, 재개하면 다시 됨', () => {

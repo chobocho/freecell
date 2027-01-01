@@ -67,8 +67,9 @@ export function el(id) {
   return byId.get(id);
 }
 
-/** 창(window)에 걸린 듣는 이들 */
+/** 창(window)과 문서(document)에 걸린 듣는 이들 */
 export const heard = {};
+const listen = (type, fn) => { (heard[type] ??= []).push(fn); };
 
 /** 전역에 심는다. 시작할 때 숨어 있는 것과 안에 자식이 있어야 하는 것은 index.html 과 같게 맞춘다. */
 export function install() {
@@ -85,7 +86,7 @@ export function install() {
     location: { href: 'file:///' }, history: { state: null, pushState: noop, replaceState: noop, go: noop },
     document: {
       // 시작 로고는 끈 화면으로 친다
-      getElementById: id => (id === 'splash' ? null : el(id)), addEventListener: noop, visibilityState: 'visible', hidden: false, activeElement: null,
+      getElementById: id => (id === 'splash' ? null : el(id)), addEventListener: listen, visibilityState: 'visible', hidden: false, activeElement: null,
       createElement: tag => new (tag === 'input' ? Input : El)(tag), createElementNS: (_ns, tag) => new El(tag),
       querySelector: sel => (sel.includes('[data-levels]') ? levels : null), querySelectorAll: () => [],
       documentElement: new El('html'),
@@ -93,7 +94,7 @@ export function install() {
   });
   globalThis.window = {
     devicePixelRatio: 1, innerWidth: 800, innerHeight: 600,
-    addEventListener: (type, fn) => { (heard[type] ??= []).push(fn); },
+    addEventListener: listen,
     setTimeout: globalThis.setTimeout, setInterval: globalThis.setInterval,
   };
 }
