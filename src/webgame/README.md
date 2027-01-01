@@ -18,6 +18,7 @@ Android FreeCell 게임을 HTML5 Canvas + TypeScript로 포팅한 웹 버전입�
 - **꾸미기** — 카드 앞면 3가지(큰 숫자 / 그림 / 클래식), 배경 2가지(초록 / 파란 펠트)
 - **말풍선 도움말** — 지희가 묻고 보희가 답하는 10쪽. 적힌 수와 ○/✕ 예시는 시험이 진짜 규칙과 견줌
 - **뒤로 가기** — 열린 창부터 닫고, 닫을 것이 없으면 나갈지 물음. 앱에서는 묻는 중에 한 번 더 누르면 종료
+- **저절로 일시정지** — 다른 앱이나 탭으로 가거나 화면을 끄면 멈추고, 돌아와서 "계속하기"를 누르면 이어짐
 - **자동저장** — IndexedDB에 게임 상태 자동 저장, 다음 방문 시 이어하기
 - **효과음과 음악** — 고스톱과 원카드의 소리. 음악은 처음에 꺼져 있음
 - **끝의 연출** — 이기면 카드 분수 → 고리 → 폭발, 포기하면 판이 아래에서부터 타들어 감. 누르면 건너뜀
@@ -72,7 +73,7 @@ AAB 빌드가 `lintVitalRelease`의 `MainActivity must extend android.app.Activi
 npm ci && npx tsc && node --test tests/*.test.mjs   # 단위 시험
 node tests/e2e/run.cjs [찍을 폴더]                    # 진짜 브라우저로 두어 이기기 (Playwright 필요)
 node tests/e2e/logo.cjs                               # 시작 로고
-node tests/e2e/pause.cjs                              # 멈춘 동안 판 흐리기
+node tests/e2e/pause.cjs                              # 멈춘 동안 판 흐리기, 가려지면 일시정지
 node tests/e2e/shots.cjs <찍을 폴더>                  # 화면 크기 11가지 찍기
 node tests/e2e/back.cjs                              # 뒤로 가기 (Xvfb, xdotool 필요)
 ```

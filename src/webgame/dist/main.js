@@ -154,8 +154,13 @@ class GameController {
         window.addEventListener('beforeunload', saveNow);
         document.addEventListener('visibilitychange', () => {
             const hidden = document.visibilityState === 'hidden';
-            if (hidden)
+            // 다른 앱이나 탭으로 가거나 화면을 끄면 저절로 일시정지한다. 시계는 시각의 차이로 재므로, 멈추지 않으면
+            // 타이머가 쉬어도 돌아왔을 때 가려진 시간이 한꺼번에 더해진다. 멈출 판이 없으면 _pause 는 아무것도 하지 않는다.
+            if (hidden) {
+                this.input.clearSelection();
+                this._pause();
                 saveNow();
+            }
             this.sound.setVisible(!hidden);
             if (!hidden)
                 this._draw();
