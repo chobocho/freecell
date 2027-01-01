@@ -9,6 +9,8 @@ PACKS="$GM/gamemaker/core/packs"
 [ -d "$PACKS/solitaire_art_baked" ] || { echo "카드 그림 묶음을 찾지 못했습니다: $PACKS/solitaire_art_baked" >&2; exit 1; }
 [ -d "$OC/asset/img" ] || { echo "one_card 저장소를 찾지 못했습니다: $OC" >&2; exit 1; }
 command -v ffmpeg >/dev/null || { echo "ffmpeg 이 필요합니다 (배경 타일을 오리고, 클래식 카드를 WebP 로, 음악을 MP3 로 굽는다)" >&2; exit 1; }
+PY="$(command -v python3 || command -v python || true)"
+[ -n "$PY" ] && "$PY" -c 'import PIL' 2>/dev/null || { echo "Python 과 Pillow 가 필요합니다 (지희와 보희를 원화에서 오려 굽는다)" >&2; exit 1; }
 rm -rf asset/img asset/snd asset/font asset/ui
 mkdir -p asset/img asset/snd asset/font asset/ui
 
@@ -26,8 +28,9 @@ ffmpeg -v error -y -i "$PACKS/cards/cards_256.png" -vf format=bgra -c:v libwebp 
 cp "$PACKS/solitaire_art_baked/logo_freecell.webp" asset/ui/logo.webp
 # 한 무늬를 다 모았을 때와 이겼을 때의 이펙트: 묶음 onecard_art
 cp "$PACKS/onecard_art_baked/"art_fx_{star,suits}.webp asset/img/
-# 지희와 보희: 원화는 묶음 ultrapdf_art_src, 구운 것은 one_card 와 같은 그림이다.
-cp "$OC/asset/img/"talk_*.webp asset/img/
+# 지희와 보희: gamemaker 의 원화(묶음 ultrapdf_art_src)에서 바로 굽는다. 함께 나오는 표(helpers.json)는 쓰지 않는다.
+"$PY" "$GM/tools/make_helper_art.py" asset/img --who jihee,bohee
+rm asset/img/helpers.json
 # 한글 글꼴(Noto Sans KR 의 부분 글꼴, OFL)
 cp "$OC/asset/font/"{OFL.txt,kr-400.woff2,kr-700.woff2} asset/font/
 
