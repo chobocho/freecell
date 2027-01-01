@@ -11,7 +11,7 @@
 <body>
   <!-- 시작 로고. 게임의 스크립트(배포본에서는 수 MB)보다 앞에 두어, 그것을 읽는 동안 먼저 보인다. 걷는 일은 splash.ts 가 한다.
        버전도 같은 까닭으로 여기에 적는다. package.json, ui.ts 와 같은지는 단위 시험이 본다. -->
-  <div id="splash"><img src="asset/ui/logo.webp" alt="프리셀" width="1200" height="1000"><p>chobocho.com · 버전 2.2.6</p></div>
+  <div id="splash"><img src="asset/ui/logo.webp" alt="프리셀" width="1200" height="1000"><p>chobocho.com · 버전 2.2.7</p></div>
   <!-- 설정에서 껐으면 그려지기 전에 치운다. 저장이 없거나 깨졌으면 예외로 빠져 로고가 남는다. -->
   <script>try { if (JSON.parse(localStorage.getItem('freecell.settings')).logo === false) document.getElementById('splash').remove(); } catch (e) {}</script>
 
