@@ -52,7 +52,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .stats dt { font-size: 12px; color: rgba(255, 255, 255, .72); }
 .stats dd { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .icon-btn { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, .08); flex: none; }
-.icon-btn svg { width: 22px; height: 22px; }
+.icon-btn svg { width: 26px; height: 26px; }
 
 #dock { display: flex; gap: 8px; padding: 8px 10px; justify-content: center; }
 #dock button {
@@ -60,7 +60,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
   border-radius: 12px; border: 1px solid var(--line); background: rgba(255, 255, 255, .08); font-size: 13px; font-weight: 700; white-space: nowrap;
   transition: transform .08s, background .15s;
 }
-#dock svg { width: 21px; height: 21px; }
+#dock svg { width: 25px; height: 25px; }
 #dock button:disabled { opacity: .42; }
 #btn-auto-complete:not(:disabled) { color: #14161f; background: var(--accent); border-color: transparent; }
 .icon-btn:hover, #dock button:not(:disabled):hover { background-color: rgba(255, 255, 255, .17); }
@@ -164,7 +164,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 #start-overlay { background: rgba(6, 8, 16, .28); }
 .start-card { width: min(400px, 100%); display: grid; gap: 12px; padding: 24px 22px; border-radius: 24px; background: var(--glass); border: 1px solid var(--line); box-shadow: 0 18px 50px rgba(0, 0, 0, .45); }
 .start-card .btn { width: 100%; }
-.start-links { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.start-links { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; } .start-links .btn, .pairs .btn { padding: 8px 6px; }
 .logo { text-align: center; font-size: 38px; font-weight: 700; line-height: 1.2; color: var(--accent); text-shadow: 0 3px 0 rgba(0, 0, 0, .35); }
 #overlay-continue-btn { flex-direction: column; gap: 0; }
 #overlay-continue-btn small { font-size: 13px; font-weight: 400; }
@@ -230,7 +230,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .pager { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; padding: 6px 16px 14px; font-weight: 700; }
 .pager .btn { min-height: 44px; }
 @media (min-width: 640px) and (max-height: 700px) { .help-body.two { grid-template-columns: 1fr 1fr; column-gap: 18px; } .help-body.two > .wide { grid-column: 1 / -1; } .toc { grid-template-columns: 1fr 1fr; } }
-@media (max-height: 480px) { .toc { gap: 7px; } .toc button { min-height: 38px; font-size: 15px; padding: 3px 12px; } }
+@media (max-height: 700px) { .toc { gap: 7px; } .toc button { min-height: 41px; padding: 4px 14px; } }      /* 열한 줄이 스크롤 없이 보이게 */
+@media (max-height: 480px) { .toc { gap: 7px; } .toc button { min-height: 34px; font-size: 15px; padding: 2px 12px; } }
 @media (max-height: 480px) { .talk img { height: 62px; width: 56px; } .talk p { font-size: 14.5px; padding: 7px 11px; } .ask { padding: 10px 14px 8px; } .ask .talk img { height: 88px; width: 76px; } .bar { padding: 5px 10px 3px 14px; } .pager { padding: 4px 14px 8px; } .pager .btn, .buttons .btn { min-height: 38px; } .buttons { padding-bottom: 10px; } .body { gap: 8px; } .facts { font-size: 13.5px; } .facts th, .facts td { padding: 4px 9px; } }
 @media (max-height: 480px) and (min-width: 560px) { .buttons.many, .buttons:has(.setup) { grid-template-columns: 1fr 1fr; } .buttons .setup { grid-column: 1 / -1; } }
 @media (max-height: 480px) { .run { width: 46px; height: 104px; } .run .pic { width: 46px; height: 69px; } .run .pic + .pic { top: 17px; } .run .pic + .pic + .pic { top: 35px; } }
@@ -249,7 +250,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 50px; padding: 5px 13px; border-radius: 13px; background: rgba(255, 255, 255, .08); border: 1px solid var(--line); font-size: 16px; font-weight: 700; text-align: left; }
 .row small { flex: 1; text-align: right; font-size: 14px; font-weight: 400; color: rgba(255, 255, 255, .8); }
 .row svg { width: 18px; height: 18px; flex: none; }
-.pairs { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.pairs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
 .version { text-align: center; font-size: 13px; color: rgba(255, 255, 255, .7); }
 .body h3 { font-size: 15px; font-weight: 700; color: var(--accent); }
 .choices { display: grid; gap: 8px; }
@@ -270,11 +271,21 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
   .look .trio .pic { width: 40%; }
 }
 
+/* 통계 */
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.tiles div { display: flex; flex-direction: column; align-items: center; padding: 7px 2px; border-radius: 12px; background: rgba(255, 255, 255, .08); white-space: nowrap; }
+.tiles dt { font-size: 12.5px; color: rgba(255, 255, 255, .75); } .tiles dd { font-size: 21px; font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+.records { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.records th, .records td { padding: 7px 3px; text-align: center; border-bottom: 1px solid var(--line); }
+.records thead th { font-size: 12.5px; font-weight: 400; color: rgba(255, 255, 255, .75); }
+.records tbody tr:first-child { font-weight: 700; } .records tbody tr:last-child > * { border-bottom: 0; }
+@media (max-height: 480px) { .records th, .records td { padding: 2px 3px; } .tiles div { padding: 2px; } .tiles dd { font-size: 17px; } }
+
 /* 결과 */
 .result { position: relative; text-align: center; padding: 20px 18px 8px; display: grid; gap: 8px; justify-items: center; }
 .result img { height: 150px; }
 .result h2 { font-size: 28px; }
-.result .icon-btn { position: absolute; top: 10px; right: 10px; } .result .icon-btn svg { width: 22px; height: 22px; }
+.result .icon-btn { position: absolute; top: 10px; right: 10px; } .result .icon-btn svg { width: 26px; height: 26px; }
 .result dl { display: flex; gap: 26px; }
 .result dt { font-size: 14px; color: #5b5e78; } .result dd { font-size: 24px; font-weight: 700; }
 @media (max-height: 480px) { .result { padding: 8px 14px 4px; gap: 3px; } .result img { height: 84px; } .result h2 { font-size: 22px; } .result dd { font-size: 19px; } }

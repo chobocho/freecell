@@ -19,12 +19,14 @@ export type Block =
   | { kind: 'say'; face: Face; text: string }
   | { kind: 'examples'; items: Example[] }
   | { kind: 'runs'; items: Run[] }
-  | { kind: 'table'; rows: Array<[string, string]> };
+  | { kind: 'table'; rows: Array<[string, string]>; wide?: boolean };
 export interface HelpPage { title: string; blocks: Block[] }
 
 const say = (face: Face, text: string): Block => ({ kind: 'say', face, text });
 const table = (...rows: Array<[string, string]>): Block => ({ kind: 'table', rows });
 const examples = (...items: Example[]): Block => ({ kind: 'examples', items });
+
+export const PRIVACY_TITLE = '개인정보처리방침', CONTACT = 'chobocho.com';
 
 /** 한꺼번에 옮길 수 있는 장수. 게임이 쓰는 그 함수로 센다. */
 const rules = new FreecellGame();
@@ -102,7 +104,7 @@ export const HELP: HelpPage[] = [
       ['다시 하기', '같은 카드 배열로 처음부터'],
       ['되돌리기', '방금 둔 수를 무름'],
       ['올리기', '왼쪽 칸에 올릴 수 있는 카드를 모두 올림'],
-      ['톱니바퀴', '소리, 배경, 카드 모양, 이펙트, 포기'],
+      ['톱니바퀴', '소리, 배경, 카드 모양, 이펙트, 통계, 포기'],
       ['끝의 연출', '판을 누르거나 아무 글쇠나 누르면 건너뜀'],
       ['나가기', '게임을 닫을지 물어봄. 하던 판은 저장됨'],
       ['뒤로 가기', '열린 창을 하나씩 닫고, 없으면 나갈지 물어봄'],
@@ -127,6 +129,7 @@ export const HELP: HelpPage[] = [
       ['빠진 번호', `${UNSOLVABLE_GAMES.join(', ')}번은 풀 수 없어서 고를 수 없음`],
       ['시작 로고', '게임을 켤 때 나오는 로고를 켜고 끔. 로고는 아무 데나 눌러 넘길 수 있음'],
       ['화면 꾸미기', '배경 2가지, 카드 모양 3가지'],
+      ['통계', '설정과 시작 화면에서 봄. 포기하거나 두던 판을 버리면 진 판으로 셈'],
     ),
   ] },
   { title: '저장과 만든 것', blocks: [
@@ -134,9 +137,25 @@ export const HELP: HelpPage[] = [
     say('bohee_happy', '아니야. 한 수마다 저절로 저장돼. 다시 열고 이어하기를 누르면 그대로 이어져.'),
     table(
       ['저장하는 곳', '지금 쓰는 기기에만 저장합니다. 어디로도 보내지 않습니다.'],
-      ['그림', '카드, 캐릭터, 이펙트 그림은 AI로 만들었습니다. 클래식 카드는 처음부터 쓰던 그림입니다.'],
+      ['그림', '카드, 캐릭터, 단추, 이펙트 그림은 AI로 만들었습니다. 클래식 카드는 처음부터 쓰던 그림입니다.'],
       ['소리', '효과음과 음악은 코드로 만든 소리입니다.'],
       ['글꼴', 'Noto Sans KR (SIL Open Font License 1.1)'],
+    ),
+  ] },
+  // store/privacy_policy.md 와 같은 내용이어야 한다. 구글 플레이는 앱 안에서도 방침을 볼 수 있게 하라고 한다.
+  { title: PRIVACY_TITLE, blocks: [
+    say('jihee_ask', '내 정보는 어디로 가?'),
+    say('bohee_book', '아무 데도 가지 않아. 게임의 기록은 이 기기에만 남아.'),
+    table(
+      ['시행일', '2027년 1월 2일부터 적용합니다.'],
+      ['수집', '개인정보를 수집하지 않습니다. 가입, 광고, 결제, 이용 분석이 없습니다.'],
+      ['전송', '게임은 어떤 정보도 밖으로 보내지 않습니다. 안드로이드 앱에는 인터넷 접속 권한이 없습니다.'],
+      ['기기에 저장', '두던 판, 통계, 설정을 이 기기에만 저장합니다.'],
+      ['백업', '안드로이드의 백업을 켜 두었다면 내 Google 계정에 백업될 수 있습니다. 개발자는 볼 수 없습니다.'],
+      ['권한', '진동만 씁니다. 설정에서 끌 수 있습니다.'],
+      ['Google Play', 'Google이 자체 방침에 따라 설치와 오류 정보를 처리하고, 그 통계를 개발자에게 보여 줄 수 있습니다.'],
+      ['삭제', '앱이나 사이트의 데이터를 지우거나 앱을 삭제하면 지워집니다. 통계는 통계 화면에서도 지울 수 있습니다.'],
+      ['문의', CONTACT],
     ),
   ] },
 ];

@@ -12,6 +12,7 @@ import { UNSOLVABLE_GAMES } from './gamenumber.js';
 import { assetUrl, loadImage } from './assets.js';
 import { buzzMs } from './feel.js';
 import { loadSettings, saveSettings } from './settings.js';
+import { emptyStats, formatTime, loadStats, recordGame, saveStats } from './stats.js';
 import { backgroundOf, bgImage, frontOf } from './theme.js';
 import { Ui, cardPic } from './ui.js';
 import { DIFFICULTIES, DIFFICULTY_LABEL, isDifficulty, difficultyOf, nextGameNumberOfDifficulty, } from './difficulty.js';
@@ -60,6 +61,8 @@ class GameController {
         this._showingResult = null;
         /** 도는 연출을 건너뛰는 법. armed: 연출 도중에 눌렀고, 떼면 건너뛴다. */
         this._skip = null;
+        /** 이어하기에 남아 있지만 아직 열지 않은 판. 새 게임을 하면 버려진다. */
+        this._saved = null;
         /** 연출이 끝난 뒤의 일을 새 판이 시작되면 버리기 위한 번호 */
         this._round = 0;
         this.elMoves = req('moves-value');
@@ -142,6 +145,7 @@ class GameController {
         on('overlay-start-btn', () => this._startFrom(this.startNumber));
         on('overlay-continue-btn', () => void this._continueGame());
         on('start-help', () => this._toggleHelp());
+        on('start-stats', () => this._openStats(() => this._resume()));
         on('start-settings', () => this._openSettings());
         this.ui.levels(document.querySelector('#start-overlay [data-levels]'), () => this.level, v => this._setLevel(v));
     }
@@ -205,8 +209,25 @@ class GameController {
             change: p => this._changeSettings(p),
             close: () => this._resume(),
             help: () => this._openHelp(),
+            stats: () => this._openStats(() => this._openSettings()),
             giveUp: () => this._requestGiveUp(),
         });
+    }
+    // ── 통계 ────────────────────────────────────────────────────────────────
+    _openStats(back) {
+        this.ui.stats(loadStats(), back, () => {
+            const again = () => this._openStats(back);
+            this.ui.ask('bohee_think', '통계를 모두 지울까요? 지우면 되돌릴 수 없어요.', [
+                { label: '그대로 두기', kind: 'go', run: again },
+                { label: '지우기', kind: 'stop', run: () => { saveStats(emptyStats()); again(); } },
+            ], again);
+        });
+    }
+    /** 끝난 판을 통계에 더한다. 한 수도 두지 않은 판과, 난이도를 알 수 없는 번호 없는 옛 판은 세지 않는다. */
+    _record(game, moves, won) {
+        const level = difficultyOf(game);
+        if (level && moves > 0)
+            saveStats(recordGame(loadStats(), level, won ? { seconds: this.elapsed, moves } : null));
     }
     _setLevel(v) {
         if (!isLevel(v))
@@ -222,11 +243,13 @@ class GameController {
     async _checkSavedGame() {
         const snap = await this.storage.load();
         req('overlay-continue-btn').classList.toggle('hidden', !snap);
+        this._saved = snap && { game: snap.gameNumber, moves: snap.moveCount };
         if (snap)
-            req('saved-info').textContent = `${formatSavedAt(snap.savedAt)} · 이동 ${snap.moveCount}회 · ${this._formatTime(snap.elapsed)}`;
+            req('saved-info').textContent = `${formatSavedAt(snap.savedAt)} · 이동 ${snap.moveCount}회 · ${formatTime(snap.elapsed)}`;
     }
     async _continueGame() {
         const snap = await this.storage.load();
+        this._saved = null; // 이제 버려지는 판이 아니라 두는 판이다
         if (!snap) {
             this._newGame();
             return;
@@ -283,6 +306,11 @@ class GameController {
             this._newGame(n === 'blank' ? undefined : n);
     }
     _newGame(gameNumber = this._nextRandomGameNumber()) {
+        // 두던 판이나, 이어하지 않은 저장된 판을 버리는 것은 진 것으로 센다.
+        const left = this._playing() ? { game: this.game.gameNumber, moves: this.game.moveCount } : this._saved;
+        if (left)
+            this._record(left.game, left.moves, false);
+        this._saved = null;
         this._begin();
         this._forgetSave();
         this.game.deal(gameNumber);
@@ -649,6 +677,7 @@ class GameController {
     // ── 끝 ──────────────────────────────────────────────────────────────────
     _onWin() {
         this._stopTimer();
+        this._record(this.game.gameNumber, this.game.moveCount, true);
         this._stopAuto();
         this._forgetSave();
         this._ending = true;
@@ -688,6 +717,7 @@ class GameController {
         this._stopTimer();
         this._forgetSave();
         this.input.clearSelection();
+        this._record(this.game.gameNumber, this.game.moveCount, false);
         this.game.giveUp();
         this._ending = true;
         this._finish(FAIL_CAP_MS, done => this.renderer.startFailEffect(this.game, done), () => { this.sound.play('lose'); this._unlessExiting(() => this._showResult(false)); });
@@ -697,7 +727,7 @@ class GameController {
         this._ending = false;
         const back = () => this._showResult(won);
         this.ui.result({
-            won, game: this._gameInfoText(), moves: this.game.moveCount, time: this._formatTime(this.elapsed),
+            won, game: this._gameInfoText(), moves: this.game.moveCount, time: formatTime(this.elapsed),
             next: () => this._newGame(),
             again: this.game.canRestart ? () => this._restartSameDeal() : null,
             pick: () => this._requestNewGame(back),
@@ -709,7 +739,7 @@ class GameController {
     _updateUI() {
         this.elMoves.textContent = String(this.game.moveCount);
         this.elGameInfo.textContent = this._gameInfoText();
-        this.elTimer.textContent = this._formatTime(this.elapsed);
+        this.elTimer.textContent = formatTime(this.elapsed);
         // 눌러도 아무 일이 없는 단추는 꺼 둔다.
         const on = this._playing() && !this._ending;
         this.elUndo.disabled = !on || !!this._autoTimer || !this.game.canUndo;
@@ -725,7 +755,7 @@ class GameController {
         this.startTime = Date.now() - this.elapsed * 1000;
         this.timerInterval = window.setInterval(() => {
             this.elapsed = (Date.now() - this.startTime) / 1000;
-            this.elTimer.textContent = this._formatTime(this.elapsed);
+            this.elTimer.textContent = formatTime(this.elapsed);
         }, 1000);
     }
     _stopTimer() {
@@ -739,11 +769,6 @@ class GameController {
     _syncElapsed() {
         if (this.timerInterval)
             this.elapsed = (Date.now() - this.startTime) / 1000;
-    }
-    _formatTime(sec) {
-        const m = Math.floor(sec / 60);
-        const s = Math.floor(sec % 60);
-        return `${m}:${String(s).padStart(2, '0')}`;
     }
     // ── 그리기: 바뀐 것이 있을 때만 ────────────────────────────────────────
     _draw() {

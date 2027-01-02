@@ -30,6 +30,8 @@ test('CSS·JS·그림·소리·글꼴·파비콘을 넣고 외부 참조를 남�
   assert(!html.includes('type="module"'), '모듈 스크립트가 아님 (IIFE)');
   assert(html.includes('<link rel="icon" href="data:image/png;base64,'), '파비콘 내장');
   assert(!/url\((?!["']?data:)/.test(html.slice(html.indexOf('<style>'), html.indexOf('</style>'))), 'CSS 의 그림과 글꼴도 내장');
+  const icons = [...html.matchAll(/<image href="([^"]+)"/g)].map(m => m[1]);
+  assert(icons.length === 10 && icons.every(u => u.startsWith('data:image/webp;base64,')), '단추의 그림 내장');
   const table = JSON.parse(html.match(/FREECELL_ASSETS=(\{.*?\});<\/script>/)[1]);
   const files = ['img', 'snd'].flatMap(d => readdirSync(join(root, 'asset', d)).map(f => `asset/${d}/${f}`)).sort();
   assertEqual(JSON.stringify(Object.keys(table).sort()), JSON.stringify(files), '에셋의 표');

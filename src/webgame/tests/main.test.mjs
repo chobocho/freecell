@@ -430,3 +430,26 @@ test('도는 동안에는 카드를 잡거나 되돌릴 수 없고, 끝나면 �
   assert(el('btn-auto-complete').disabled, '더 올릴 것이 없으면 꺼짐');
   assert(!el('btn-undo').disabled, '되돌리기 켜짐');
 });
+
+suite('통계');
+
+/** 통계가 저장되는 곳을 진짜처럼 두고 run 을 한다. 난이도마다 "판/승" 을 돌려준다. */
+async function counting(run) {
+  const real = globalThis.localStorage, kept = new Map();
+  globalThis.localStorage = { getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+  try { await run(); } finally { globalThis.localStorage = real; }
+  const s = JSON.parse(kept.get('freecell.stats') ?? 'null');
+  return s && Object.values(s.levels).reduce((a, l) => [a[0] + l.played, a[1] + l.won], [0, 0]).join('/');
+}
+/** 첫 줄의 끝 카드를 첫 프리셀로 */
+const oneMove = () => { key('Digit1'); key('KeyU'); };
+
+test('두던 판을 버리거나 포기하면 진 판으로 한 번만 세고, 두지 않은 판은 세지 않음', async () => {
+  newGame(1); advance(2000);
+  assertEqual(await counting(() => newGame(2)), null, '한 수도 두지 않음');
+  oneMove();
+  assertEqual(el('moves-value').textContent, '1', '한 수를 둠');
+  assertEqual(await counting(() => newGame(3)), '1/0', '버림');
+  oneMove();
+  assertEqual(await counting(() => { giveUp(); advance(5000); press('새 게임'); }), '1/0', '포기한 다음 새 게임');
+});

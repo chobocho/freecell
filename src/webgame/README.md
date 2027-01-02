@@ -16,9 +16,10 @@ Android FreeCell 게임을 HTML5 Canvas + TypeScript로 포팅한 웹 버전입�
 - **손맛** — 카드가 날아가 놓이고, 올릴 때 튀는 빛과 소리, 무늬 하나를 다 올리면 큰 효과. 이펙트·진동은 설정에서 끔
 - **시작 로고** — 켤 때 약 2초. 밑에 버전이 보임. 아무 데나 누르거나 글쇠를 누르면 넘어감. 설정에서 끌 수 있음
 - **꾸미기** — 카드 앞면 3가지(큰 숫자 / 그림 / 클래식), 배경 2가지(초록 / 파란 펠트)
-- **말풍선 도움말** — 지희가 묻고 보희가 답하는 10쪽. 적힌 수와 ○/✕ 예시는 시험이 진짜 규칙과 견줌
+- **말풍선 도움말** — 지희가 묻고 보희가 답하는 11쪽(마지막은 개인정보처리방침). 적힌 수와 ○/✕ 예시는 시험이 진짜 규칙과 견줌
 - **뒤로 가기** — 열린 창부터 닫고, 닫을 것이 없으면 나갈지 물음. 앱에서는 묻는 중에 한 번 더 누르면 종료
 - **저절로 일시정지** — 다른 앱이나 탭으로 가거나 화면을 끄면 멈추고, 돌아와서 "계속하기"를 누르면 이어짐
+- **통계** — 시작 화면과 설정에서 봄. 난이도마다 둔 판, 승, 승률, 최고 시간, 최소 이동과 연승. 포기하거나 두던 판을 버리면 진 판이고, 한 수도 두지 않은 판과 "다시 하기"는 세지 않음. 기기에만 저장하며 지울 수 있음
 - **자동저장** — IndexedDB에 게임 상태 자동 저장, 다음 방문 시 이어하기
 - **효과음과 음악** — 고스톱과 원카드의 소리. 음악은 처음에 꺼져 있음
 - **끝의 연출** — 이기면 카드 분수 → 고리 → 폭발, 포기하면 판이 아래에서부터 타들어 감. 누르면 건너뜀
@@ -35,7 +36,7 @@ Android FreeCell 게임을 HTML5 Canvas + TypeScript로 포팅한 웹 버전입�
 ./build.sh --test     # 단위 시험까지 통과해야 묶음
 ```
 
-뿌리의 `release/index.html` 하나(약 3.2MB)에 JS·CSS·그림·소리·글꼴을 모두 넣습니다. 이 파일만 있으면 인터넷 없이 브라우저에서 바로 열립니다.
+뿌리의 `release/index.html` 하나(약 3.3MB)에 JS·CSS·그림·소리·글꼴을 모두 넣습니다. 이 파일만 있으면 인터넷 없이 브라우저에서 바로 열립니다.
 도구(TypeScript, esbuild)의 판은 `package-lock.json`에 못박혀 있고, 처음 한 번 `npm ci`로 받습니다. Node.js가 필요합니다.
 
 ### 안드로이드 앱
@@ -74,6 +75,7 @@ npm ci && npx tsc && node --test tests/*.test.mjs   # 단위 시험
 node tests/e2e/run.cjs [찍을 폴더]                    # 진짜 브라우저로 두어 이기기 (Playwright 필요)
 node tests/e2e/logo.cjs                               # 시작 로고
 node tests/e2e/pause.cjs                              # 멈춘 동안 판 흐리기, 가려지면 일시정지
+node tests/e2e/stats.cjs                              # 통계: 무엇을 한 판으로 세는가, 열고 돌아가기, 지우기
 node tests/e2e/shots.cjs <찍을 폴더>                  # 화면 크기 11가지 찍기
 node tests/e2e/back.cjs                              # 뒤로 가기 (Xvfb, xdotool 필요)
 ```
@@ -150,6 +152,7 @@ webgame/
 │   ├── help.ts       # 도움말의 글과 예시
 │   ├── gamenumber.ts # 게임 번호 칸 읽기
 │   ├── settings.ts / theme.ts / assets.ts  # 설정 저장, 꾸미기 목록, 에셋 읽기
+│   ├── stats.ts      # 통계: 세는 규칙과 저장
 │   ├── leave.ts      # 뒤로 가기와 나가기
 │   ├── splash.ts     # 시작 로고 걷기
 │   ├── storage.ts    # IndexedDB 자동저장
@@ -164,7 +167,7 @@ webgame/
 ├── index.html
 ├── build.sh / build.bat  # 릴리스 빌드 (tsc → esbuild → pack-release.cjs)
 ├── tools/            # pack-release.cjs (한 파일로 조립), sync-assets.sh (에셋 가져오기)
-├── tests/            # Node.js 유닛 테스트 (260개, node --test)와 e2e/ (진짜 브라우저)
+├── tests/            # Node.js 유닛 테스트 (275개, node --test)와 e2e/ (진짜 브라우저)
 │   ├── helpers.mjs         # 공용 도우미 (suite/test/assert, 가짜 입력 환경)
 │   ├── deck.test.mjs       # 카드, 덱
 │   ├── game.test.mjs       # 게임 규칙 (이동, 되돌리기, 승리, 자동 이동)
@@ -181,6 +184,7 @@ webgame/
 │   ├── solver.test.mjs     # 솔버
 │   ├── difficulty.test.mjs # 난이도 표
 │   ├── storage.test.mjs    # IndexedDB 저장소
+│   ├── stats.test.mjs      # 통계
 │   └── build.test.mjs      # 릴리스 빌드 조립
 ├── tsconfig.json
 ├── history.md        # 개발 이력
