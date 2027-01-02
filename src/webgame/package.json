@@ -1,6 +1,6 @@
 {
   "name": "freecell-web",
-  "version": "2.2.8",
+  "version": "2.2.9",
   "private": true,
   "type": "module",
   "description": "웹 프리셀. 배포는 build.sh 가 만드는 release/index.html 한 파일이다.",
