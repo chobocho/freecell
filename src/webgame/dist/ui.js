@@ -9,8 +9,9 @@ import { DIFFICULTIES, DIFFICULTY_LABEL } from './difficulty.js';
 import { parseGameNumber } from './gamenumber.js';
 import { HELP, isJihee } from './help.js';
 import { MAX_GAME_NUMBER } from './lfsr.js';
+import { formatTime, total, winRate } from './stats.js';
 import { BACKGROUNDS, FRONTS, backgroundOf, bgImage, frontCell, frontOf } from './theme.js';
-export const VERSION = '2.2.9';
+export const VERSION = '2.3.0';
 /** 작은 요소 하나. on 으로 시작하는 것은 이벤트, class 는 className. */
 export function h(tag, props = {}, ...kids) {
     const el = document.createElement(tag);
@@ -204,7 +205,7 @@ export class Ui {
             b.setAttribute('aria-pressed', String(s[key]));
             return b;
         };
-        this.show(h('div', { class: 'sheet' }, h('div', { class: 'bar' }, h('h2', {}, '설정'), this.iconButton('close', '닫기', act.close)), h('div', { class: 'body' }, h('div', { class: 'toggles' }, toggle('sfx', '효과음'), toggle('music', '음악'), toggle('vibrate', '진동'), toggle('fx', '이펙트'), toggle('logo', '시작 로고')), h('button', { class: 'row', 'data-row': 'look', onclick: () => { this.click(); this.look(s, act.change, again); } }, '화면 꾸미기', h('small', {}, `${backgroundOf(s.bg).name} · ${frontOf(s.front).name}`), icon('next')), h('div', { class: 'pairs' }, this.button('도움말', 'ghost', act.help), playing ? this.button('이 판 포기', 'stop', act.giveUp) : this.button('닫기', 'ghost', act.close)), h('p', { class: 'version' }, `버전 ${VERSION}`))), act.close, 440);
+        this.show(h('div', { class: 'sheet' }, h('div', { class: 'bar' }, h('h2', {}, '설정'), this.iconButton('close', '닫기', act.close)), h('div', { class: 'body' }, h('div', { class: 'toggles' }, toggle('sfx', '효과음'), toggle('music', '음악'), toggle('vibrate', '진동'), toggle('fx', '이펙트'), toggle('logo', '시작 로고')), h('button', { class: 'row', 'data-row': 'look', onclick: () => { this.click(); this.look(s, act.change, again); } }, '화면 꾸미기', h('small', {}, `${backgroundOf(s.bg).name} · ${frontOf(s.front).name}`), icon('next')), h('div', { class: 'pairs' }, this.button('도움말', 'ghost', act.help), this.button('통계', 'ghost', act.stats), playing ? this.button('이 판 포기', 'stop', act.giveUp) : this.button('닫기', 'ghost', act.close)), h('p', { class: 'version' }, `버전 ${VERSION}`))), act.close, 440);
     }
     /** 화면 꾸미기: 고르는 대로 바로 바뀐다. */
     look(s, change, back) {
@@ -223,6 +224,14 @@ export class Ui {
                 h('span', { class: 'thumb felt', style: `background-image: url(${assetUrl(bgImage(b.id))})` }), b.name
             ] }))))), back, 620);
     }
+    // ── 통계 ────────────────────────────────────────────────────────────────
+    /** @param clear 모두 지우는 물음을 띄운다. 지울 것이 없으면 단추도 없다. */
+    stats(s, back, clear) {
+        const all = total(s), rate = (l) => l.played ? `${winRate(l)}%` : '-';
+        const row = (name, l) => h('tr', {}, h('th', { scope: 'row' }, name), ...[l.played, l.won, rate(l), l.bestTime === null ? '-' : formatTime(l.bestTime), l.bestMoves ?? '-'].map(v => h('td', {}, String(v))));
+        this.show(h('div', { class: 'sheet' }, h('div', { class: 'bar' }, this.iconButton('back', '뒤로', back), h('h2', {}, '통계')), h('div', { class: 'body' }, h('dl', { class: 'tiles' }, ...[['둔 판', all.played], ['승률', rate(all)], ['연승', s.streak], ['최고 연승', s.bestStreak]]
+            .map(([k, v]) => h('div', {}, h('dt', {}, k), h('dd', {}, String(v))))), h('table', { class: 'records' }, h('thead', {}, h('tr', {}, ...['난이도', '판', '승', '승률', '최고 시간', '최소 이동'].map(t => h('th', { scope: 'col' }, t)))), h('tbody', {}, row('전체', all), ...DIFFICULTIES.map(l => row(DIFFICULTY_LABEL[l], s.levels[l])))), h('p', { class: 'version' }, '포기하거나 두던 판을 버리면 진 판으로 셉니다.'), all.played > 0 && this.button('기록 지우기', 'ghost', clear))), back, 460);
+    }
     // ── 도움말 ──────────────────────────────────────────────────────────────
     /**
      * page 가 -1 이면 차례. 낮은 화면에서 한 쪽이 다 들어가지 않으면 글자를 줄이지 않고 장면으로 나눈다.
@@ -236,12 +245,17 @@ export class Ui {
         }
         const p = HELP[page], last = page === HELP.length - 1;
         // 긴 표는 낮은 화면에서 둘로 나눠 두 단에 나란히 놓거나 다음 장면으로 넘길 수 있게 한다.
-        const low = window.innerHeight < 700;
+        // 글이 긴 표(개인정보처리방침)는 좁고 긴 전화기에서도 한 화면을 조금 넘으므로 더 높은 화면까지 나눈다.
+        const tall = window.innerHeight, wordy = (b) => b.rows.flat().join('').length > 240;
         const blocks = p.blocks.flatMap((b) => {
-            if (b.kind !== 'table' || !low || b.rows.length < 4)
+            if (b.kind !== 'table' || b.rows.length < 4 || tall >= (wordy(b) ? 900 : 700))
                 return [b];
-            const half = Math.ceil(b.rows.length / 2);
-            return [{ kind: 'table', rows: b.rows.slice(0, half) }, { kind: 'table', rows: b.rows.slice(half) }];
+            // 눕힌 전화기에서 글이 긴 표는 반으로도 한 화면을 넘어서 셋으로 나누고 두 단에 걸쳐 놓는다.
+            const long = tall < 480 && wordy(b);
+            const size = Math.ceil(b.rows.length / (long ? 3 : 2)), parts = [];
+            for (let i = 0; i < b.rows.length; i += size)
+                parts.push({ kind: 'table', rows: b.rows.slice(i, i + size), wide: long });
+            return parts;
         }).map(b => this.block(b, front));
         const body = h('div', { class: `body help-body${blocks.length > 2 ? ' two' : ''}` }, ...blocks);
         const step = h('span', {}, `${page + 1} / ${HELP.length}`);
@@ -284,7 +298,7 @@ export class Ui {
         if (b.kind === 'say')
             return talk(b.face, b.text);
         if (b.kind === 'table') {
-            return h('table', { class: 'facts' }, ...b.rows.map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {}, v))));
+            return h('table', { class: b.wide ? 'facts wide' : 'facts' }, ...b.rows.map(([k, v]) => h('tr', {}, h('th', {}, k), h('td', {}, v))));
         }
         const verdict = (e) => h('span', {}, h('b', { class: `verdict${e.ok ? '' : ' no'}`, 'aria-label': e.ok ? '됨' : '안 됨' }), e.why);
         if (b.kind === 'runs') {

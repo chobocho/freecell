@@ -7,7 +7,7 @@ import { FxClock, squash, freezeMs, SLAM_MS } from '../dist/feel.js';
 import { Flights, cardKey, poseOf } from '../dist/flights.js';
 import { defaultSettings, parseSettings } from '../dist/settings.js';
 import { BACKGROUNDS, FRONTS, bgImage, frontCell } from '../dist/theme.js';
-import { HELP, isJihee } from '../dist/help.js';
+import { CONTACT, HELP, PRIVACY_TITLE, isJihee } from '../dist/help.js';
 import { Card, Figure } from '../dist/card.js';
 import { FoundationDeck, FreeCellDeck, TableauDeck } from '../dist/deck.js';
 import { FreecellGame } from '../dist/freecell.js';
@@ -167,6 +167,22 @@ test('도움말: ○/✕ 예시와 옮길 수 있는 장수가 진짜 규칙과 
   assert.ok(all.includes(`배경 ${BACKGROUNDS.length}가지, 카드 모양 ${FRONTS.length}가지`));
   for (const n of UNSOLVABLE_GAMES) assert.ok(all.includes(`${n}번`));
   assert.ok(all.includes('AI로 만들었습니다') && all.includes('SIL Open Font License'));
+});
+
+test('도움말: 개인정보처리방침이 있고, 게임과 앱이 하는 일과 맞다', () => {
+  const page = HELP.at(-1);
+  assert.equal(page.title, PRIVACY_TITLE);
+  const text = JSON.stringify(page);
+  for (const w of ['시행일', '수집하지 않습니다', '이 기기에만', '백업', '진동', '삭제', CONTACT]) assert.ok(text.includes(w), w);
+  // "밖으로 보내지 않는다"고 적었다: 통신하는 코드가 생기면 방침부터 고쳐야 한다(assets.ts 의 fetch 는 묶기 전에 제 파일을 읽는 것이다).
+  for (const f of readdirSync(new URL('src/', root)).filter(n => n.endsWith('.ts'))) {
+    const code = readFileSync(new URL(`src/${f}`, root), 'utf8');
+    assert.ok(!/XMLHttpRequest|WebSocket|sendBeacon|EventSource|RTCPeerConnection/.test(code), f);
+    assert.ok(f === 'assets.ts' || !/\bfetch\(/.test(code), f);
+  }
+  // "진동만 쓴다"고 적었다: 앱의 권한이 늘면 방침부터 고쳐야 한다.
+  const manifest = readFileSync(new URL('../cardgame/app/src/main/AndroidManifest.xml', root), 'utf8');
+  assert.deepEqual([...manifest.matchAll(/<uses-permission[^>]*android:name="([^"]+)"/g)].map(m => m[1]), ['android.permission.VIBRATE']);
 });
 
 test('게임 번호 칸: 비면 난이도에서, 숫자면 그 번호, 아니면 알림', () => {

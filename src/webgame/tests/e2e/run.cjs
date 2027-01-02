@@ -78,6 +78,8 @@ const SHOTS = process.argv[2];
     if (shots) await page.screenshot({ path: path.join(SHOTS, 'win3.png') });
     const text = await page.textContent('.result');
     assert.match(text, /모두 올렸어요/); assert.ok(text.includes(`#${number}`) && text.includes(`${shadow.moveCount}회`), text);
+    const all = Object.values(await page.evaluate(() => JSON.parse(localStorage['freecell.stats']).levels)), one = all.find(l => l.played);
+    assert.deepEqual([all.reduce((a, l) => a + l.played, 0), one.won, one.bestMoves], [1, 1, shadow.moveCount], '이긴 판이 통계에 한 번 들어간다');
     await page.reload(); await page.waitForTimeout(400);
     assert.equal(await page.isVisible('#overlay-continue-btn'), false, '이긴 판은 이어하기에 남지 않는다');
     await done(g, `${viewport.width}x${viewport.height} #${number}: 마우스로 ${n}수를 두어 이김${auto ? ' (나머지는 저절로 올라감)' : ''}`);

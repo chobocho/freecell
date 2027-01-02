@@ -11,22 +11,22 @@
 <body>
   <!-- 시작 로고. 게임의 스크립트(배포본에서는 수 MB)보다 앞에 두어, 그것을 읽는 동안 먼저 보인다. 걷는 일은 splash.ts 가 한다.
        버전도 같은 까닭으로 여기에 적는다. package.json, ui.ts 와 같은지는 단위 시험이 본다. -->
-  <div id="splash"><img src="asset/ui/logo.webp" alt="프리셀" width="1200" height="1000"><p>chobocho.com · 버전 2.2.9</p></div>
+  <div id="splash"><img src="asset/ui/logo.webp" alt="프리셀" width="1200" height="1000"><p>chobocho.com · 버전 2.3.0</p></div>
   <!-- 설정에서 껐으면 그려지기 전에 치운다. 저장이 없거나 깨졌으면 예외로 빠져 로고가 남는다. -->
   <script>try { if (JSON.parse(localStorage.getItem('freecell.settings')).logo === false) document.getElementById('splash').remove(); } catch (e) {}</script>
 
-  <!-- 아이콘: 이모지는 기기마다 모양이 달라 도형으로 그린다 -->
+  <!-- 아이콘: 이모지는 기기마다 모양이 달라 그림으로 둔다. 배포본에서는 pack-release.cjs 가 그림을 이 안에 담는다. -->
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-    <symbol id="i-new" viewBox="0 0 24 24"><rect x="3" y="6" width="11" height="15" rx="2"/><path d="M9 3h9a2 2 0 0 1 2 2v12M8.5 11v5M6 13.5h5"/></symbol>
-    <symbol id="i-restart" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5M4 3.5v5h5"/></symbol>
-    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M8.5 5 4 9.5 8.5 14M4 9.5h9.5a5.5 5.5 0 0 1 0 11H9"/></symbol>
-    <symbol id="i-auto" viewBox="0 0 24 24"><path d="m6 11 6-6 6 6M6 18l6-6 6 6"/></symbol>
-    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5v14M15.5 5v14"/></symbol>
-    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/><circle cx="12" cy="12" r="6.6"/></symbol>
-    <symbol id="i-exit" viewBox="0 0 24 24"><path d="M13.5 4H6.5a1.5 1.5 0 0 0-1.5 1.5v13A1.5 1.5 0 0 0 6.5 20h7M10.5 12H20M16.5 8l4 4-4 4"/></symbol>
-    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
-    <symbol id="i-back" viewBox="0 0 24 24"><path d="m14.5 5-7 7 7 7"/></symbol>
-    <symbol id="i-next" viewBox="0 0 24 24"><path d="m9.5 5 7 7-7 7"/></symbol>
+    <symbol id="i-new" viewBox="0 0 24 24"><image href="asset/ui/icon_new.webp" width="24" height="24"/></symbol>
+    <symbol id="i-restart" viewBox="0 0 24 24"><image href="asset/ui/icon_restart.webp" width="24" height="24"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><image href="asset/ui/icon_undo.webp" width="24" height="24"/></symbol>
+    <symbol id="i-auto" viewBox="0 0 24 24"><image href="asset/ui/icon_auto.webp" width="24" height="24"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><image href="asset/ui/icon_pause.webp" width="24" height="24"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><image href="asset/ui/icon_gear.webp" width="24" height="24"/></symbol>
+    <symbol id="i-exit" viewBox="0 0 24 24"><image href="asset/ui/icon_exit.webp" width="24" height="24"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><image href="asset/ui/icon_close.webp" width="24" height="24"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><image href="asset/ui/icon_back.webp" width="24" height="24"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><image href="asset/ui/icon_next.webp" width="24" height="24"/></symbol>
   </svg>
 
   <div id="bg" class="felt"></div>
@@ -68,6 +68,7 @@
       <div class="go-row"><span id="start-number"></span><button class="btn go" id="overlay-start-btn">새 게임</button></div>
       <div class="start-links">
         <button class="btn ghost" id="start-help">도움말</button>
+        <button class="btn ghost" id="start-stats">통계</button>
         <button class="btn ghost" id="start-settings">설정</button>
       </div>
     </div>

@@ -26,6 +26,10 @@ cp "$PACKS/solitaire_art_baked/"cards_{art,big}.webp asset/img/
 ffmpeg -v error -y -i "$PACKS/cards/cards_256.png" -vf format=bgra -c:v libwebp -lossless 1 -compression_level 6 -quality 100 asset/img/cards_classic.webp
 # 시작 로고: index.html 의 <img> 하나만 쓰므로 asset/ui 에 둔다.
 cp "$PACKS/solitaire_art_baked/logo_freecell.webp" asset/ui/logo.webp
+# 단추의 아이콘: 묶음 ui_icons_art (256픽셀). 가장 크게 보이는 곳이 50픽셀 안팎이라 128픽셀로 줄인다. index.html 의 <symbol> 만 쓰므로 asset/ui 에 둔다.
+for pair in new:new_game restart:restart undo:undo auto:auto_up pause:pause gear:gear exit:exit close:cancel back:back next:forward; do
+  ffmpeg -v error -y -i "$PACKS/ui_icons_art/${pair#*:}.png" -vf "format=rgba,scale=128:128:flags=lanczos,format=bgra" -c:v libwebp -quality 90 -compression_level 6 "asset/ui/icon_${pair%%:*}.webp"
+done
 # 한 무늬를 다 모았을 때와 이겼을 때의 이펙트: 묶음 onecard_art
 cp "$PACKS/onecard_art_baked/"art_fx_{star,suits}.webp asset/img/
 # 지희와 보희: gamemaker 의 원화(묶음 ultrapdf_art_src)에서 바로 굽는다. 함께 나오는 표(helpers.json)는 쓰지 않는다.

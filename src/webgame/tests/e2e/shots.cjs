@@ -1,7 +1,7 @@
 // 화면 찍기: node tests/e2e/shots.cjs <폴더>  (먼저 build.sh)
 const { chromium } = require('playwright');
 const path = require('path'), fs = require('fs');
-const OUT = process.argv[2], URL = 'file://' + path.resolve(__dirname, '../../../../release/index.html');
+const OUT = process.argv[2], URL = require('url').pathToFileURL(path.resolve(__dirname, '../../../../release/index.html')).href;
 const SIZES = [[344, 882], [882, 344], [832, 750], [750, 832], [1920, 1080], [1080, 1920], [360, 640], [374, 800], [844, 390], [374, 420], [667, 331]];
 fs.mkdirSync(OUT, { recursive: true });
 (async () => {
@@ -50,6 +50,7 @@ fs.mkdirSync(OUT, { recursive: true });
       if (hit) bad.push(`${w}x${h} 판 정보가 단추와 겹침`);
       await page.click('#btn-new'); await check('new'); await shot('3new'); await page.fill('#panel .number input', '11982'); await page.keyboard.press('Enter'); await check('new-error'); await shot('3newerr'); await page.keyboard.press('Escape');
       await page.click('#btn-settings'); await check('settings'); await shot('4settings');
+      await page.click('.pairs button:nth-child(2)'); await check('stats', true); await shot('4stats'); await page.keyboard.press('Escape');
       await page.click('[data-row=look]'); await check('look', true); await shot('5look');
       await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
       await page.keyboard.press('F1'); await check('toc', true); await shot('6toc');
