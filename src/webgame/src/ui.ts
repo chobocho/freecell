@@ -13,7 +13,7 @@ import type { Settings } from './settings.js';
 import { formatTime, total, winRate, type LevelStats, type Stats } from './stats.js';
 import { BACKGROUNDS, FRONTS, backgroundOf, bgImage, frontCell, frontOf, type Front } from './theme.js';
 
-export const VERSION = '2.3.0';
+export const VERSION = '2.3.1';
 
 type Child = Node | string | null | false;
 /** 작은 요소 하나. on 으로 시작하는 것은 이벤트, class 는 className. */

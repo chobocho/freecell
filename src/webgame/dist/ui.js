@@ -11,7 +11,7 @@ import { HELP, isJihee } from './help.js';
 import { MAX_GAME_NUMBER } from './lfsr.js';
 import { formatTime, total, winRate } from './stats.js';
 import { BACKGROUNDS, FRONTS, backgroundOf, bgImage, frontCell, frontOf } from './theme.js';
-export const VERSION = '2.3.0';
+export const VERSION = '2.3.1';
 /** 작은 요소 하나. on 으로 시작하는 것은 이벤트, class 는 className. */
 export function h(tag, props = {}, ...kids) {
     const el = document.createElement(tag);

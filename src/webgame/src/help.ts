@@ -26,7 +26,7 @@ const say = (face: Face, text: string): Block => ({ kind: 'say', face, text });
 const table = (...rows: Array<[string, string]>): Block => ({ kind: 'table', rows });
 const examples = (...items: Example[]): Block => ({ kind: 'examples', items });
 
-export const PRIVACY_TITLE = '개인정보처리방침', CONTACT = 'chobocho.com';
+export const PRIVACY_TITLE = '개인정보처리방침', PRIVACY_URL = 'chobocho.tistory.com/2461550';
 
 /** 한꺼번에 옮길 수 있는 장수. 게임이 쓰는 그 함수로 센다. */
 const rules = new FreecellGame();
@@ -142,7 +142,7 @@ export const HELP: HelpPage[] = [
       ['글꼴', 'Noto Sans KR (SIL Open Font License 1.1)'],
     ),
   ] },
-  // store/privacy_policy.md 와 같은 내용이어야 한다. 구글 플레이는 앱 안에서도 방침을 볼 수 있게 하라고 한다.
+  // 블로그의 방침(원본은 store/privacy_policy.md)과 같은 내용이어야 한다. 구글 플레이는 앱 안에서도 방침을 볼 수 있게 하라고 한다.
   { title: PRIVACY_TITLE, blocks: [
     say('jihee_ask', '내 정보는 어디로 가?'),
     say('bohee_book', '아무 데도 가지 않아. 게임의 기록은 이 기기에만 남아.'),
@@ -155,7 +155,7 @@ export const HELP: HelpPage[] = [
       ['권한', '진동만 씁니다. 설정에서 끌 수 있습니다.'],
       ['Google Play', 'Google이 자체 방침에 따라 설치와 오류 정보를 처리하고, 그 통계를 개발자에게 보여 줄 수 있습니다.'],
       ['삭제', '앱이나 사이트의 데이터를 지우거나 앱을 삭제하면 지워집니다. 통계는 통계 화면에서도 지울 수 있습니다.'],
-      ['문의', CONTACT],
+      ['전문과 문의', PRIVACY_URL],
     ),
   ] },
 ];

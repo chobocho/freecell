@@ -7,7 +7,7 @@ import { FxClock, squash, freezeMs, SLAM_MS } from '../dist/feel.js';
 import { Flights, cardKey, poseOf } from '../dist/flights.js';
 import { defaultSettings, parseSettings } from '../dist/settings.js';
 import { BACKGROUNDS, FRONTS, bgImage, frontCell } from '../dist/theme.js';
-import { CONTACT, HELP, PRIVACY_TITLE, isJihee } from '../dist/help.js';
+import { HELP, PRIVACY_TITLE, PRIVACY_URL, isJihee } from '../dist/help.js';
 import { Card, Figure } from '../dist/card.js';
 import { FoundationDeck, FreeCellDeck, TableauDeck } from '../dist/deck.js';
 import { FreecellGame } from '../dist/freecell.js';
@@ -173,7 +173,7 @@ test('도움말: 개인정보처리방침이 있고, 게임과 앱이 하는 일
   const page = HELP.at(-1);
   assert.equal(page.title, PRIVACY_TITLE);
   const text = JSON.stringify(page);
-  for (const w of ['시행일', '수집하지 않습니다', '이 기기에만', '백업', '진동', '삭제', CONTACT]) assert.ok(text.includes(w), w);
+  for (const w of ['시행일', '수집하지 않습니다', '이 기기에만', '백업', '진동', '삭제', PRIVACY_URL]) assert.ok(text.includes(w), w);
   // "밖으로 보내지 않는다"고 적었다: 통신하는 코드가 생기면 방침부터 고쳐야 한다(assets.ts 의 fetch 는 묶기 전에 제 파일을 읽는 것이다).
   for (const f of readdirSync(new URL('src/', root)).filter(n => n.endsWith('.ts'))) {
     const code = readFileSync(new URL(`src/${f}`, root), 'utf8');
